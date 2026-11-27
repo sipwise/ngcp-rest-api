@@ -1,3 +1,4 @@
+export * as accounting from './accounting'
 export * as billing from './billing'
 export * as fileshare from './fileshare'
 export * as kamailio from './kamailio'

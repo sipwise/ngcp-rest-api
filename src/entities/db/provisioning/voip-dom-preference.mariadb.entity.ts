@@ -3,7 +3,7 @@ import {BaseEntity, Column, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColum
 import {VoipPreference} from './voip-preference.mariadb.entity'
 
 @Entity({
-    name: 'voip_usr_preferences',
+    name: 'voip_dom_preferences',
     database: 'provisioning',
 })
 export class VoipDomPreference extends BaseEntity {

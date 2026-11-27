@@ -104,6 +104,10 @@
         "description": "[/rewrite-rules] Available Rewrite Rule related routes including sets, rules."
     },
     {
+        "name": "Statistics",
+        "description": "[/statistics] Platform statistics: system status, billing totals of the current month and the numbers of peerings, resellers, customers and domains"
+    },
+    {
         "name": "Subscriber",
         "description": "[/subscribers] Subscribers of customers (SIP and PBX accounts) with their numbers, PBX settings, journal and phonebook"
     },

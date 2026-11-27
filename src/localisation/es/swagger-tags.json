@@ -104,6 +104,10 @@
         "description": "[/rewrite-rules] Rutas de reglas de reescritura, incluidos conjuntos y reglas."
     },
     {
+        "name": "Statistics",
+        "description": "[/statistics] Estadísticas de la plataforma: estado del sistema, totales de facturación del mes actual y número de peerings, resellers, customers y dominios"
+    },
+    {
         "name": "Subscriber",
         "description": "[/subscribers] Suscriptores de clientes (cuentas SIP y PBX) con sus números, ajustes PBX, diario y agenda telefónica"
     },

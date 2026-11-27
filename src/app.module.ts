@@ -71,6 +71,7 @@ import {ResellerModule} from './api/resellers/reseller.module'
 import {RewriteRuleModule as RewriteModule} from './api/rewrite-rules/rewrite-rule.module'
 import {RewriteRuleModule} from './api/rewrite-rules/sets/rules/rule.module'
 import {RewriteRuleSetModule} from './api/rewrite-rules/sets/set.module'
+import {StatisticsModule} from './api/statistics/statistics.module'
 import {SubscriberPhonebookModule} from './api/subscribers/phonebook/phonebook.module'
 import {SubscriberModule} from './api/subscribers/subscriber.module'
 import {SystemContactModule} from './api/systemcontacts/system-contact.module'
@@ -182,6 +183,7 @@ let modulesImport: Array<Type<unknown> | DynamicModule | Promise<DynamicModule> 
     RewriteModule,
     RewriteRuleModule,
     RewriteRuleSetModule,
+    StatisticsModule,
     SubscriberPhonebookModule,
     SubscriberModule,
     SystemContactModule,
