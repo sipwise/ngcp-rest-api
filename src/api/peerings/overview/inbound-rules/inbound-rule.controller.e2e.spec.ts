@@ -125,8 +125,6 @@ describe('Peering Inbound Rule Overview', () => {
     })
 
     afterAll(async () => {
-        if (appService.db.isInitialized)
-            await appService.db.destroy()
         await app.close()
     })
 

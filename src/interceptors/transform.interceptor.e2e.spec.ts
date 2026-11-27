@@ -3,7 +3,6 @@ import {Test} from '@nestjs/testing'
 import request from 'supertest'
 
 import {AppModule} from '~/app.module'
-import {AppService} from '~/app.service'
 import {setupApp} from '~/app.setup'
 import {AuthService} from '~/auth/auth.service'
 import {RbacRole} from '~/config/constants.config'
@@ -39,7 +38,6 @@ interface RouteLayer {
 
 describe('HAL', () => {
     let app: INestApplication
-    let appService: AppService
     let authService: AuthService
     const worker = process.env.JEST_WORKER_ID
     const prefix = `e2e-hal-${worker}${Date.now()}`
@@ -69,7 +67,6 @@ describe('HAL', () => {
             imports: [AppModule],
         }).compile()
 
-        appService = moduleRef.get<AppService>(AppService)
         authService = moduleRef.get<AuthService>(AuthService)
 
         app = moduleRef.createNestApplication()
@@ -121,8 +118,6 @@ describe('HAL', () => {
     })
 
     afterAll(async () => {
-        if (appService.db.isInitialized)
-            await appService.db.destroy()
         await app.close()
     })
 

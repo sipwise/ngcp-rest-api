@@ -1,4 +1,4 @@
-import {Inject, Module, OnModuleDestroy} from '@nestjs/common'
+import {Inject, Module, OnApplicationShutdown} from '@nestjs/common'
 import {Redis} from 'ioredis'
 
 import {redisProviders} from './redis.providers'
@@ -7,14 +7,15 @@ import {redisProviders} from './redis.providers'
     providers: [...redisProviders],
     exports: [...redisProviders],
 })
-export class RedisModule implements OnModuleDestroy {
+export class RedisModule implements OnApplicationShutdown {
     constructor(
         @Inject('Redis') private readonly redis: Redis,
         @Inject('RedisPubSub') private readonly redisPubSub: Redis,
     ) {}
 
-    // the clients are not created in unit tests
-    onModuleDestroy(): void {
+    // runs after the schedules have stopped, so RedisStateSchedule cannot connect the clients again.
+    // The clients are not created in unit tests.
+    onApplicationShutdown(): void {
         this.redis?.disconnect()
         this.redisPubSub?.disconnect()
     }
