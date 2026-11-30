@@ -35,6 +35,7 @@ const resourceName = 'auth/tokens'
     RbacRole.subscriber,
     RbacRole.subscriberadmin,
 )
+@AuthOptions({skipMaxAge: true, skipReadOnly: true})
 @ApiTags('AuthToken')
 @NoExpand()
 @Controller(resourceName)

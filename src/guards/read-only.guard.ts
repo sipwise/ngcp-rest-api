@@ -1,6 +1,11 @@
 import {CanActivate, ExecutionContext, Injectable} from '@nestjs/common'
 import {Reflector} from '@nestjs/core'
 
+const readMethods = [
+    'GET',
+    'HEAD',
+]
+
 @Injectable()
 export class ReadOnlyGuard implements CanActivate {
     constructor(
@@ -20,6 +25,6 @@ export class ReadOnlyGuard implements CanActivate {
         if (handlerSkipReadOnly || classSkipReadOnly)
             return true
 
-        return request.method.toLowerCase() === 'get'
+        return readMethods.includes(request.method)
     }
 }

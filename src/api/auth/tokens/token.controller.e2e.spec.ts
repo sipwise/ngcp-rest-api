@@ -3,6 +3,7 @@ import {inspect} from 'util'
 import {INestApplication} from '@nestjs/common'
 import {Test} from '@nestjs/testing'
 import request from 'supertest'
+import {In} from 'typeorm'
 
 import {AuthTokenCreateResponseDto} from './dto/token-create-response'
 import {AuthTokenResponseDto} from './dto/token-response.dto'
@@ -30,6 +31,7 @@ describe('Auth Token', () => {
     let createdIds: string[] = []
     const secret = 'e2e-Secret-66545'
     const creds = {username: `mockAdminUser${process.env.JEST_WORKER_ID}`, password: secret}
+    const readOnlyCreds = {username: `mockReadOnlyUser${process.env.JEST_WORKER_ID}`, password: secret}
 
     beforeAll(async () => {
         const moduleRef = await Test.createTestingModule({
@@ -49,13 +51,11 @@ describe('Auth Token', () => {
 
         await app.init()
 
-        await db.billing.Admin.delete({login: creds.username})
+        await db.billing.Admin.delete({login: In([creds.username, readOnlyCreds.username])})
         const adminRole = await db.billing.AclRole.findOneByOrFail({role: RbacRole.admin})
-        await db.billing.Admin.insert({
+        const adminFlags = {
             reseller_id: 1,
-            login: creds.username,
             saltedpass: 'mockAdminSaltedpass',
-            saltedpass_modify_timestamp: new Date(),
             role_id: adminRole.id,
             is_master: true,
             is_superuser: true,
@@ -70,6 +70,19 @@ describe('Auth Token', () => {
             can_reset_password: true,
             enable_2fa: false,
             show_otp_registration_info: false,
+        }
+        await db.billing.Admin.insert({
+            ...adminFlags,
+            login: creds.username,
+            saltedpass_modify_timestamp: new Date(),
+        })
+        const expiredAt = new Date()
+        expiredAt.setDate(expiredAt.getDate() - AppService.config.security.password.web_max_age_days - 2)
+        await db.billing.Admin.insert({
+            ...adminFlags,
+            login: readOnlyCreds.username,
+            saltedpass_modify_timestamp: expiredAt,
+            read_only: true,
         })
     })
 
@@ -319,6 +332,53 @@ describe('Auth Token', () => {
                 expect(response.status).toEqual(404)
             })
         })
+
+        describe('read-only admin with an expired password', () => {
+            let readOnlyToken: AuthTokenCreateResponseDto
+
+            it('create a token', async () => {
+                const response = await request(app.getHttpServer())
+                    .post('/api/auth/tokens')
+                    .auth(readOnlyCreds.username, readOnlyCreds.password)
+                    .set('Accept', 'application/json')
+                    .set('Content-Type', 'application/json')
+                    .send({identifier: 'test_device_read_only', expires_in: 600})
+                expect(response.status).toEqual(201)
+                readOnlyToken = response.body.data[0]
+                expect(readOnlyToken.identifier).toEqual('test_device_read_only')
+            })
+
+            it('read the own tokens', async () => {
+                const list = await request(app.getHttpServer())
+                    .get('/api/auth/tokens')
+                    .auth(readOnlyCreds.username, readOnlyCreds.password)
+                    .set('Accept', 'application/json')
+                expect(list.status).toEqual(200)
+                expect(list.body.data.map((token: AuthTokenResponseDto) => token.id)).toEqual(expect.arrayContaining([readOnlyToken.id]))
+                const item = await request(app.getHttpServer())
+                    .get(`/api/auth/tokens/${readOnlyToken.id}`)
+                    .auth(readOnlyCreds.username, readOnlyCreds.password)
+                    .set('Accept', 'application/json')
+                expect(item.status).toEqual(200)
+            })
+
+            it('reject exchanging the token for a JWT', async () => {
+                const response = await request(app.getHttpServer())
+                    .post('/api/auth/jwt')
+                    .set('Authorization', 'Bearer ' + readOnlyToken.auth_token)
+                    .set('Accept', 'application/json')
+                expect(response.status).toEqual(403)
+                expect(response.body.errorCode).toEqual('PASSWORD_EXPIRED')
+            })
+
+            it('delete the token', async () => {
+                const response = await request(app.getHttpServer())
+                    .delete(`/api/auth/tokens/${readOnlyToken.id}`)
+                    .auth(readOnlyCreds.username, readOnlyCreds.password)
+                    .set('Accept', 'application/json')
+                expect(response.status).toEqual(204)
+            })
+        })
     })
 
     describe('Auth Token DELETE', () => {
@@ -342,8 +402,8 @@ describe('Auth Token', () => {
             }
         })
 
-        it('delete mock admin', async () => {
-            await db.billing.Admin.delete({login: creds.username})
+        it('delete mock admins', async () => {
+            await db.billing.Admin.delete({login: In([creds.username, readOnlyCreds.username])})
         })
     })
 })

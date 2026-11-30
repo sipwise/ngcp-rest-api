@@ -1186,6 +1186,105 @@ describe('AdminController', () => {
                 })
             }
         })
+
+        describe('Admins read-only', () => {
+            const readOnlyAuth: [string, string] = [loginOf('readonly'), strongPassword]
+            const adminBody = (name: string, readOnly = false): AdminPost => ({
+                billing_data: true,
+                call_data: true,
+                can_reset_password: true,
+                is_active: true,
+                is_master: true,
+                email: `${name}_${run}@example.com`,
+                login: loginOf(name),
+                password: strongPassword,
+                read_only: readOnly,
+                reseller_id: 1,
+                role: RbacRole.admin,
+                show_passwords: true,
+                enable_2fa: false,
+            })
+            let targetId: number
+
+            it('creates a read-only admin', async () => {
+                const response = await request(app.getHttpServer())
+                    .post('/api/admins')
+                    .set(...authHeader)
+                    .set('Accept', 'application/json')
+                    .set('Content-Type', 'application/json')
+                    .send([adminBody('readonly', true), adminBody('readonly_target')])
+                expect(response.status).toEqual(204)
+                const created = await db.billing.Admin.findBy({login: In([loginOf('readonly'), loginOf('readonly_target')])})
+                createdAdminIds.push(...created.map(admin => admin.id))
+                targetId = created.find(admin => admin.login === loginOf('readonly_target')).id
+            })
+
+            it('allows GET', async () => {
+                const list = await request(app.getHttpServer())
+                    .get('/api/admins')
+                    .auth(...readOnlyAuth)
+                    .set('Accept', 'application/json')
+                expect(list.status).toEqual(200)
+                const item = await request(app.getHttpServer())
+                    .get(`/api/admins/${targetId}`)
+                    .auth(...readOnlyAuth)
+                    .set('Accept', 'application/json')
+                expect(item.status).toEqual(200)
+            })
+
+            it('allows HEAD', async () => {
+                const response = await request(app.getHttpServer())
+                    .head(`/api/admins/${targetId}`)
+                    .auth(...readOnlyAuth)
+                    .set('Accept', 'application/json')
+                expect(response.status).toEqual(200)
+            })
+
+            it('rejects POST with 403', async () => {
+                const response = await request(app.getHttpServer())
+                    .post('/api/admins')
+                    .auth(...readOnlyAuth)
+                    .set('Accept', 'application/json')
+                    .set('Content-Type', 'application/json')
+                    .send(adminBody('readonly_post'))
+                expect(response.status).toEqual(403)
+                expect(await db.billing.Admin.findOneBy({login: loginOf('readonly_post')})).toBeNull()
+            })
+
+            it('rejects PUT with 403', async () => {
+                const response = await request(app.getHttpServer())
+                    .put(`/api/admins/${targetId}`)
+                    .auth(...readOnlyAuth)
+                    .set('Accept', 'application/json')
+                    .set('Content-Type', 'application/json')
+                    .send({...adminBody('readonly_target'), email: `readonly_put_${run}@example.com`})
+                expect(response.status).toEqual(403)
+                const {email} = await db.billing.Admin.findOneByOrFail({id: targetId})
+                expect(email).toEqual(`readonly_target_${run}@example.com`)
+            })
+
+            it('rejects PATCH with 403', async () => {
+                const patch: PatchOperation[] = [{op: 'replace', path: '/email', value: `readonly_patch_${run}@example.com`}]
+                const response = await request(app.getHttpServer())
+                    .patch(`/api/admins/${targetId}`)
+                    .auth(...readOnlyAuth)
+                    .set('Accept', 'application/json')
+                    .set('Content-Type', 'application/json-patch+json')
+                    .send(patch)
+                expect(response.status).toEqual(403)
+                const {email} = await db.billing.Admin.findOneByOrFail({id: targetId})
+                expect(email).toEqual(`readonly_target_${run}@example.com`)
+            })
+
+            it('rejects DELETE with 403', async () => {
+                const response = await request(app.getHttpServer())
+                    .delete(`/api/admins/${targetId}`)
+                    .auth(...readOnlyAuth)
+                    .set('Accept', 'application/json')
+                expect(response.status).toEqual(403)
+                expect(await db.billing.Admin.findOneBy({id: targetId})).not.toBeNull()
+            })
+        })
     })
 
     describe('Admins DELETE', () => {

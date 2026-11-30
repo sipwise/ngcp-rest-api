@@ -17,12 +17,18 @@ describe('', () => {
     let appService: AppService
     let authService: AuthService
     let fixtureAdminId: number
+    let readOnlyAdminId: number
     const startedAt = Date.now() / 1000
     const creds = {username: `mockAdminUser${process.env.JEST_WORKER_ID}`, password: 'mockAdminPass'}
     const fixture = {
         username: `pwchange${process.env.JEST_WORKER_ID}x${Date.now()}`,
         password: 'OldPass#Abc123$Xyz!q',
         newPassword: 'NewPass#Def456$Uvw!r',
+    }
+    const readOnlyFixture = {
+        username: `pwchangero${process.env.JEST_WORKER_ID}x${Date.now()}`,
+        password: 'RoOldPass#Ghi789$Rst!s',
+        newPassword: 'RoNewPass#Jkl012$Opq!t',
     }
     const basicAuth = (username: string, password: string): [string, string] =>
         ['Authorization', 'Basic ' + Buffer.from(`${username}:${password}`).toString('base64')]
@@ -78,6 +84,19 @@ describe('', () => {
             saltedpass: await fixtureInternal.generateSaltedpass(),
         })
         fixtureAdminId = result.identifiers[0].id
+
+        const readOnlyInternal = new internal.Admin()
+        readOnlyInternal.password = readOnlyFixture.password
+        const expiredAt = new Date()
+        expiredAt.setDate(expiredAt.getDate() - AppService.config.security.password.web_max_age_days - 2)
+        const readOnlyResult = await db.billing.Admin.insert({
+            ...adminFlags,
+            login: readOnlyFixture.username,
+            saltedpass: await readOnlyInternal.generateSaltedpass(),
+            saltedpass_modify_timestamp: expiredAt,
+            read_only: true,
+        })
+        readOnlyAdminId = readOnlyResult.identifiers[0].id
     })
 
     afterAll(async () => {
@@ -159,19 +178,50 @@ describe('', () => {
                     .send({new_password: 'weak'})
                 expect(response.status).toEqual(422)
             })
+
+            it('reject other routes for a read-only admin with an expired password', async () => {
+                const response = await request(app.getHttpServer())
+                    .get('/api/auth/userinfo')
+                    .set(...basicAuth(readOnlyFixture.username, readOnlyFixture.password))
+                    .set('Accept', 'application/json')
+                expect(response.status).toEqual(403)
+                expect(response.body.errorCode).toEqual('PASSWORD_EXPIRED')
+            })
+
+            it('change the expired password of a read-only admin', async () => {
+                const response = await request(app.getHttpServer())
+                    .post('/api/auth/password/change')
+                    .set(...basicAuth(readOnlyFixture.username, readOnlyFixture.password))
+                    .set('Accept', 'application/json')
+                    .set('Content-Type', 'application/json')
+                    .send({new_password: readOnlyFixture.newPassword})
+                expect(response.status).toEqual(201)
+            })
+
+            it('log in as the read-only admin with the new password', async () => {
+                const response = await request(app.getHttpServer())
+                    .get('/api/auth/userinfo')
+                    .set(...basicAuth(readOnlyFixture.username, readOnlyFixture.newPassword))
+                    .set('Accept', 'application/json')
+                expect(response.status).toEqual(200)
+                expect(response.body.username).toEqual(readOnlyFixture.username)
+            })
         })
     })
 
     describe('Auth Password Change DELETE', () => {
         it('delete created journals', async () => {
             await db.billing.Journal.delete({username: fixture.username, timestamp: MoreThanOrEqual(startedAt)})
+            await db.billing.Journal.delete({username: readOnlyFixture.username, timestamp: MoreThanOrEqual(startedAt)})
             await db.billing.Journal.delete({username: creds.username, timestamp: MoreThanOrEqual(startedAt)})
         })
 
-        it('delete fixture admin', async () => {
-            if (fixtureAdminId) {
-                await db.billing.AdminPasswordJournal.delete({admin_id: fixtureAdminId})
-                await db.billing.Admin.delete(fixtureAdminId)
+        it('delete fixture admins', async () => {
+            for (const id of [fixtureAdminId, readOnlyAdminId]) {
+                if (id) {
+                    await db.billing.AdminPasswordJournal.delete({admin_id: id})
+                    await db.billing.Admin.delete(id)
+                }
             }
         })
 

@@ -20,7 +20,7 @@ const resourceName = 'auth/password/change'
 @ApiTags('Auth')
 @NoExpand()
 @Controller(resourceName)
-@AuthOptions({skipMaxAge: true})
+@AuthOptions({skipMaxAge: true, skipReadOnly: true})
 @Auth()
 export class AuthPasswordChangeController extends CrudController<PasswordChangeRequestDto, PasswordChangeResponseDto> {
     private readonly log = new LoggerService(AuthPasswordChangeController.name)

@@ -26,6 +26,10 @@ describe('ReadOnlyGuard', () => {
         expect(guard.canActivate(mockContext('GET', true))).toBe(true)
     })
 
+    it('allows HEAD for read-only users', () => {
+        expect(guard.canActivate(mockContext('HEAD', true))).toBe(true)
+    })
+
     it('denies POST for read-only users', () => {
         expect(guard.canActivate(mockContext('POST', true))).toBe(false)
     })
