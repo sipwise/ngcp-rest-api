@@ -150,7 +150,7 @@ Les champs de liste d'un élément peuvent contenir de nombreuses entrées, par 
 }
 ```
 
-Le lien pointe vers le champ en tant que collection : le chemin de l'élément, `/@` et le nom du champ. Elle se lit uniquement avec GET et se pagine, se trie et se filtre comme toute autre collection, avec les filtres indiqués pour son opération. Les entrées qui sont des valeurs simples, comme les identifiants de `pbx_group_ids`, y sont renvoyées sous la forme `{"value": 12}` et sont filtrées et triées par `value`. Ces collections n'existent que par élément, il n'y a pas de `/subscribers/@alias_numbers`.
+Le lien pointe vers le champ en tant que collection : le chemin de l'élément, `/@` et le nom du champ. Le préfixe `/@` est réservé à ces collections, aucun autre chemin ne l'utilise. Elle se lit uniquement avec GET et se pagine, se trie et se filtre comme toute autre collection, avec les filtres indiqués pour son opération. Les entrées qui sont des valeurs simples, comme les identifiants de `pbx_group_ids`, y sont renvoyées sous la forme `{"value": 12}` et sont filtrées et triées par `value`. Ces collections n'existent que par élément, il n'y a pas de `/subscribers/@alias_numbers`.
 
 ```http
 GET /api/v2/subscribers/5/@alias_numbers?order_by=sn&rows=100&page=2
@@ -170,7 +170,7 @@ GET /api/v2/subscribers/5?inline=alias_numbers
 GET /api/v2/subscribers?customer_id=3&inline=auto
 ```
 
-Un champ nommé, ou inclus par `all`, de plus de 1000 entrées renvoie 422 avec l'URL de sa collection : lisez-le là, page par page. De même pour des champs nommés qui ont ensemble plus de 10000 entrées dans une réponse (tous les éléments d'une liste et les éléments développés comptent) : lisez moins de lignes ou utilisez `auto`. Les limites sont les paramètres de plateforme `performance.lazy_load.inline_max_items` (1000 par défaut) et `performance.lazy_load.inline_max_hard_limit` (10000 par défaut). Un nom qui n'est pas un champ différé de la réponse renvoie 422, `all` et `auto` ensemble 400. Certains champs ne sont que des liens (`vars` et `preview` des modèles de facture) : ils n'ont pas de `total_count` et ne peuvent pas être inclus.
+Un champ nommé, ou inclus par `all`, de plus de 1000 entrées renvoie 422 avec l'URL de sa collection : lisez-le là, page par page. De même pour des champs nommés qui ont ensemble plus de 10000 entrées dans une réponse (tous les éléments d'une liste et les éléments développés comptent) : lisez moins de lignes ou utilisez `auto`. Les limites sont les paramètres de plateforme `performance.lazy_load.inline_max_items` (1000 par défaut) et `performance.lazy_load.inline_max_hard_limit` (10000 par défaut). Un nom qui n'est pas un champ différé de la réponse renvoie 422, `all` et `auto` ensemble 400.
 
 Les écritures avec `Prefer: return=representation` renvoient leurs éléments comme GET et acceptent donc aussi `inline`. Un lien n'est pas une valeur : PUT remplace l'élément entier et rejette un lien renvoyé avec 422. Lisez l'élément avec `inline=all` avant de le modifier avec PUT, ou modifiez des champs isolés avec PATCH. Tous les champs inclus n'ont pas la forme de la requête : retirez `effective_start_time` des entrées des `billing_profiles` d'un client, et envoyez les `values` des conditions comme simples chaînes au lieu d'objets `{"id", "value"}`.
 

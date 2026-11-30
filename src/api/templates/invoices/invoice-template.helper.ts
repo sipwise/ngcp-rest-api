@@ -18,6 +18,8 @@ const defaultsLocation = process.env.NODE_WP_BUNDLE
 
 export const invoiceTemplateMimeType = 'image/svg+xml'
 
+export const invoicePreviewMimeType = 'application/pdf'
+
 /**
  * Returns the default template content of the category
  */

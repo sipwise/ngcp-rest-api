@@ -157,8 +157,8 @@ describe('InvoiceTemplate', () => {
                 expect(template.type).toEqual(InvoiceTemplateType.SVG)
                 expect(template.call_direction).toEqual(InvoiceTemplateCallDirection.InOut)
                 expect(template.category).toEqual(InvoiceTemplateCategory.Customer)
-                expect(template.vars).toEqual({type: 'link', url: `/api/templates/invoices/${template.id}/@vars`})
-                expect(template.preview).toEqual({type: 'link', url: `/api/templates/invoices/${template.id}/@preview`})
+                expect(template).not.toHaveProperty('vars')
+                expect(template).not.toHaveProperty('preview')
                 createdIds.push(template.id)
             })
             it('creates invoice template from json with the default content', async () => {
@@ -303,7 +303,7 @@ describe('InvoiceTemplate', () => {
                 expect(response.headers['content-type']).toMatch(/^application\/json/)
                 // resourceUrl is only stripped by the ResponseSerializerInterceptor, which is not set up here
                 const keys = Object.keys(response.body).filter(k => k != 'resourceUrl').sort()
-                expect(keys).toEqual(['call_direction', 'category', 'id', 'name', 'preview', 'reseller_id', 'type', 'vars'])
+                expect(keys).toEqual(['call_direction', 'category', 'id', 'name', 'reseller_id', 'type'])
             })
             it('returns 404 for a non existing invoice template', async () => {
                 const response = await request(app.getHttpServer())
@@ -333,9 +333,9 @@ describe('InvoiceTemplate', () => {
             })
             it('returns a pdf preview of the template', async () => {
                 const response = await request(app.getHttpServer())
-                    .get(`/api/templates/invoices/${createdIds[0]}/@preview`)
+                    .get(`/api/templates/invoices/${createdIds[0]}`)
                     .set(...authHeader)
-                    .set('Accept', 'application/json')
+                    .set('Accept', 'application/pdf')
                     .buffer(true)
                     .parse(bufferParser)
                 expect(response.status).toEqual(200)
@@ -355,19 +355,29 @@ describe('InvoiceTemplate', () => {
                 }).save()
                 createdIds.push(broken.id)
                 const response = await request(app.getHttpServer())
-                    .get(`/api/templates/invoices/${broken.id}/@preview`)
+                    .get(`/api/templates/invoices/${broken.id}`)
                     .set(...authHeader)
-                    .set('Accept', 'application/json')
+                    .set('Accept', 'application/pdf')
                 expect(response.status).toEqual(422)
             })
             it('returns 404 for the preview of a non existing invoice template', async () => {
                 const response = await request(app.getHttpServer())
-                    .get('/api/templates/invoices/999999999/@preview')
+                    .get('/api/templates/invoices/999999999')
+                    .set(...authHeader)
+                    .set('Accept', 'application/pdf')
+                expect(response.status).toEqual(404)
+            })
+            it.each([
+                ['@vars'],
+                ['@preview'],
+            ])('returns 404 for %s', async path => {
+                const response = await request(app.getHttpServer())
+                    .get(`/api/templates/invoices/${createdIds[0]}/${path}`)
                     .set(...authHeader)
                     .set('Accept', 'application/json')
                 expect(response.status).toEqual(404)
             })
-            it('rejects inline of the link-only vars with 422', async () => {
+            it('rejects inline of vars, which is no lazy field, with 422', async () => {
                 const response = await request(app.getHttpServer())
                     .get(`/api/templates/invoices/${createdIds[0]}?inline=vars`)
                     .set(...authHeader)
@@ -377,11 +387,11 @@ describe('InvoiceTemplate', () => {
             })
             it('reads all variables supported by the customer category', async () => {
                 const response = await request(app.getHttpServer())
-                    .get(`/api/templates/invoices/${createdIds[0]}/@vars`)
+                    .get(`/api/templates/invoices/${createdIds[0]}/vars`)
                     .set(...authHeader)
                     .set('Accept', 'application/json')
                 expect(response.status).toEqual(200)
-                for (const key of ['id', 'name', 'vars', 'preview', 'category'])
+                for (const key of ['id', 'name', 'category'])
                     expect(response.body[key]).toBeUndefined()
                 for (const key of ['fixfee', 'zonefee', 'netfee', 'vatfee', 'allfee', 'cur', 'p_start', 'p_end', 'aux', 'rescontact', 'customer', 'custcontact', 'billprof', 'invoice'])
                     expect(response.body[key]).toBeDefined()
@@ -396,7 +406,7 @@ describe('InvoiceTemplate', () => {
             })
             it('reads all variables supported by the peer category', async () => {
                 const response = await request(app.getHttpServer())
-                    .get(`/api/templates/invoices/${createdIds[1]}/@vars`)
+                    .get(`/api/templates/invoices/${createdIds[1]}/vars`)
                     .set(...authHeader)
                     .set('Accept', 'application/json')
                 expect(response.status).toEqual(200)

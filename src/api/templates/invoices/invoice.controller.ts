@@ -22,7 +22,7 @@ import {InvoiceTemplateRequestDto} from './dto/invoice-request.dto'
 import {InvoiceTemplateResponseDto} from './dto/invoice-response.dto'
 import {InvoiceTemplateSearchDto} from './dto/invoice-search.dto'
 import {InvoiceTemplateVarsResponseDto} from './dto/invoice-vars-response.dto'
-import {invoiceTemplateMimeType} from './invoice-template.helper'
+import {invoicePreviewMimeType, invoiceTemplateMimeType} from './invoice-template.helper'
 import {InvoiceTemplateService} from './invoice.service'
 
 import {JournalResponseDto} from '~/api/journals/dto/journal-response.dto'
@@ -122,7 +122,7 @@ export class InvoiceTemplateController extends CrudController<InvoiceTemplateReq
         return [responseList, totalCount]
     }
 
-    @Get(':id/@vars')
+    @Get(':id/vars')
     @ApiOperation({summary: 'Get the variables of an invoice template'})
     @ApiOkResponse({
         description: 'All variables and functions supported by the category of the invoice template, with example values',
@@ -137,14 +137,14 @@ export class InvoiceTemplateController extends CrudController<InvoiceTemplateReq
         })
         const sr = new ServiceRequest(req)
         const vars = await this.invoiceTemplateService.readVars(id, sr)
-        const url = req.url.split('?')[0].replace(/\/@vars\/?$/, '')
+        const url = req.url.split('?')[0].replace(/\/vars\/?$/, '')
         return new InvoiceTemplateVarsResponseDto(vars, {url: url, containsResourceId: true})
     }
 
     @Get(':id')
-    @ApiProduces('application/json', invoiceTemplateMimeType)
+    @ApiProduces('application/json', invoiceTemplateMimeType, invoicePreviewMimeType)
     @ApiOkResponse({
-        description: `Invoice template, or the svg template content as is when requested with \`Accept: ${invoiceTemplateMimeType}\``,
+        description: `Invoice template, the svg template content as is when requested with \`Accept: ${invoiceTemplateMimeType}\`, or a pdf preview rendered with example values of its category when requested with \`Accept: ${invoicePreviewMimeType}\``,
         type: InvoiceTemplateResponseDto,
     })
     async read(
@@ -160,33 +160,19 @@ export class InvoiceTemplateController extends CrudController<InvoiceTemplateReq
         })
         const sr = new ServiceRequest(req)
         res.vary('Accept')
-        if (req.accepts(['application/json', invoiceTemplateMimeType]) == invoiceTemplateMimeType) {
-            // the file is sent as is, it must not be transformed to json (see TransformInterceptor)
+        const type = req.accepts(['application/json', invoiceTemplateMimeType, invoicePreviewMimeType])
+        // files are sent as is, they must not be transformed to json (see TransformInterceptor)
+        if (type == invoiceTemplateMimeType) {
             res['passthrough'] = true
             return await this.invoiceTemplateService.readFile(id, sr)
+        }
+        if (type == invoicePreviewMimeType) {
+            res['passthrough'] = true
+            return await this.invoiceTemplateService.renderPreview(id, sr)
         }
         const template = await this.invoiceTemplateService.read(id, sr)
         const responseItem = new InvoiceTemplateResponseDto(template, {url: req.url, containsResourceId: true})
         return responseItem
-    }
-
-    @Get(':id/@preview')
-    @ApiOperation({summary: 'Render a PDF preview of an invoice template'})
-    @ApiProduces('application/pdf')
-    @ApiOkResponse({
-        description: 'Pdf preview of the invoice template, rendered with example values of its category',
-        type: StreamableFile,
-    })
-    async preview(
-        @Param('id', ParseIntPipe) id: number,
-        @Req() req: Request,
-        @Response({passthrough: true}) res: ExpressResponse,
-    ): Promise<StreamableFile> {
-        this.log.debug({message: 'render invoice template preview by id', func: this.preview.name, url: req.url, method: req.method})
-        const sr = new ServiceRequest(req)
-        // the file is sent as is, it must not be transformed to json (see TransformInterceptor)
-        res['passthrough'] = true
-        return await this.invoiceTemplateService.renderPreview(id, sr)
     }
 
     @Put(':id')

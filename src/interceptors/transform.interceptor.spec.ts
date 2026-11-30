@@ -77,7 +77,7 @@ describe('TransformInterceptor', () => {
         it('names `@<field>` collections after the field, without item links', async () => {
             const url = '/api/things/1/@entries'
             const body = await transform('/api/things/:id/@:field', url, [[{id: 7}], 1], {accept: HAL}, req =>
-                setInlineRequest(req, {...NO_INLINE, field: {field: 'entries', linkOnly: false, isArray: true}}),
+                setInlineRequest(req, {...NO_INLINE, field: {field: 'entries', isArray: true}}),
             )
             expect(Object.keys(body._embedded)).toEqual(['ngcp:entries'])
             expect(body._links).not.toHaveProperty('ngcp:entries')

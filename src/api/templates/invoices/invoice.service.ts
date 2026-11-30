@@ -10,6 +10,7 @@ import {I18nService} from 'nestjs-i18n'
 
 import {
     checkInvoiceTemplateDirectives,
+    invoicePreviewMimeType,
     invoiceTemplateMimeType,
     isSvgContent,
     readDefaultInvoiceTemplate,
@@ -86,7 +87,7 @@ export class InvoiceTemplateService implements CrudService<internal.InvoiceTempl
         const template = await this.read(id, sr)
         const vars = getInvoiceTemplateVars(template.category, template.callDirection, sr.user.role)
         const pdf = await this.render(template, vars)
-        return this.toFile(pdf, 'application/pdf', 'inline', `${template.name}.pdf`)
+        return this.toFile(pdf, invoicePreviewMimeType, 'inline', `${template.name}.pdf`)
     }
 
     /**

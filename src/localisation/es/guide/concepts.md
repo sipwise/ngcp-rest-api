@@ -150,7 +150,7 @@ Los campos de lista de un elemento pueden contener muchas entradas, por ejemplo 
 }
 ```
 
-El enlace apunta al campo como colección: la ruta del elemento, `/@` y el nombre del campo. Se lee solo con GET y se pagina, ordena y filtra como cualquier otra colección, con los filtros indicados en su operación. Las entradas que son valores simples, como los ids de `pbx_group_ids`, se devuelven allí como `{"value": 12}` y se filtran y ordenan por `value`. Estas colecciones existen solo por elemento, no hay `/subscribers/@alias_numbers`.
+El enlace apunta al campo como colección: la ruta del elemento, `/@` y el nombre del campo. El prefijo `/@` está reservado a estas colecciones, ninguna otra ruta lo usa. Se lee solo con GET y se pagina, ordena y filtra como cualquier otra colección, con los filtros indicados en su operación. Las entradas que son valores simples, como los ids de `pbx_group_ids`, se devuelven allí como `{"value": 12}` y se filtran y ordenan por `value`. Estas colecciones existen solo por elemento, no hay `/subscribers/@alias_numbers`.
 
 ```http
 GET /api/v2/subscribers/5/@alias_numbers?order_by=sn&rows=100&page=2
@@ -170,7 +170,7 @@ GET /api/v2/subscribers/5?inline=alias_numbers
 GET /api/v2/subscribers?customer_id=3&inline=auto
 ```
 
-Un campo nombrado, o incluido por `all`, con más de 1000 entradas devuelve 422 con la URL de su colección: léalo allí, página a página. Lo mismo ocurre con campos nombrados que juntos tienen más de 10000 entradas en una respuesta (cuentan todos los elementos de una lista y los elementos expandidos): lea menos filas o use `auto`. Los límites son los ajustes de plataforma `performance.lazy_load.inline_max_items` (1000 por defecto) y `performance.lazy_load.inline_max_hard_limit` (10000 por defecto). Un nombre que no es un campo diferido de la respuesta devuelve 422, `all` y `auto` juntos 400. Algunos campos son solo enlaces (`vars` y `preview` de las plantillas de factura): no tienen `total_count` y no pueden incluirse.
+Un campo nombrado, o incluido por `all`, con más de 1000 entradas devuelve 422 con la URL de su colección: léalo allí, página a página. Lo mismo ocurre con campos nombrados que juntos tienen más de 10000 entradas en una respuesta (cuentan todos los elementos de una lista y los elementos expandidos): lea menos filas o use `auto`. Los límites son los ajustes de plataforma `performance.lazy_load.inline_max_items` (1000 por defecto) y `performance.lazy_load.inline_max_hard_limit` (10000 por defecto). Un nombre que no es un campo diferido de la respuesta devuelve 422, `all` y `auto` juntos 400.
 
 Las escrituras con `Prefer: return=representation` devuelven sus elementos como GET, por lo que también admiten `inline`. Un enlace no es un valor: PUT reemplaza el elemento completo y rechaza con 422 un enlace devuelto. Lea el elemento con `inline=all` antes de modificarlo con PUT, o modifique campos sueltos con PATCH. No todos los campos incluidos tienen la forma de la solicitud: quite `effective_start_time` de las entradas de los `billing_profiles` de un cliente y envíe los `values` de las condiciones como cadenas simples en lugar de objetos `{"id", "value"}`.
 

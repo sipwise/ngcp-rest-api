@@ -36,8 +36,8 @@ import {LazyFieldSources} from '~/interfaces/lazy-field-source.interface'
 import {QueriesDictionary} from '~/interfaces/service-request.interface'
 
 /*
- * Lazy fields: top-level array fields of response classes (and @Lazy()/@LinkOnly() fields) are links to their
- * own collection unless the request inlines them:
+ * Lazy fields: top-level array fields of response classes (and @Lazy() fields) are links to their own collection
+ * unless the request inlines them:
  *
  *   GET /api/v2/subscribers/5                     alias_numbers: {type: 'link', url: '/api/v2/subscribers/5/@alias_numbers', total_count: 3}
  *   GET /api/v2/subscribers/5?inline=alias_numbers  alias_numbers: [...]
@@ -67,7 +67,7 @@ type ResponseObject = Record<string, unknown>
 interface LazyLink {
     type: 'link'
     url: string
-    total_count?: number
+    total_count: number
 }
 
 /**
@@ -156,9 +156,8 @@ export class LazyFieldInterceptor implements NestInterceptor, OnModuleInit {
     /**
      * Startup checks of the GET routes whose response classes have lazy fields: one of them is the item route (its
      * path ends with a parameter), the others its collection (the links are built from the request path).
-     * Link-only fields have their dedicated `<item>/@<field>` routes; the other lazy fields need the
-     * `<item>/@:field` route, declared after the dedicated `@` routes (it would match them first), and a source
-     * each in the controller's service. The hard limit of a response must hold at least the cap of one field.
+     * The lazy fields need the `<item>/@:field` route and a source each in the controller's service, no other route
+     * of any controller may contain `/@`. The hard limit of a response must hold at least the cap of one field.
      */
     onModuleInit(): void {
         if (inlineMaxHardLimit() < inlineMaxItems())
@@ -181,15 +180,23 @@ export class LazyFieldInterceptor implements NestInterceptor, OnModuleInit {
         const scanner = new MetadataScanner()
         for (const wrapper of this.discovery.getControllers()) {
             const controller = wrapper.metatype as Type<unknown> | undefined
-            if (!controller || this.reflector.get<boolean>(NO_EXPAND_KEY, controller))
+            if (!controller)
                 continue
             const prototype = controller.prototype as Record<string, object>
             const routes = scanner.getAllMethodNames(prototype)
                 .map(name => ({name, handler: prototype[name]}))
-                .filter(({handler}) => Reflect.getMetadata(METHOD_METADATA, handler) == RequestMethod.GET
-                    && Reflect.getMetadata(PATH_METADATA, handler) !== undefined)
-                .map(route => ({...route, path: methodPath(route.handler), model: responseModel(route.handler)}))
-            const lazyRoutes = routes.filter(route => lazyFields(route.model).length)
+                .filter(({handler}) => Reflect.getMetadata(PATH_METADATA, handler) !== undefined)
+                .map(route => ({...route, path: methodPath(route.handler)}))
+            for (const route of routes) {
+                if (route.path.includes('/@') && !route.path.endsWith(FIELD_SEGMENT))
+                    throw new Error(`lazy: ${controller.name}.${route.name}: '/@' in '${route.path}' is reserved for the '<item>${FIELD_SEGMENT}' route of lazy fields`)
+            }
+            if (this.reflector.get<boolean>(NO_EXPAND_KEY, controller))
+                continue
+            const getRoutes = routes
+                .filter(route => Reflect.getMetadata(METHOD_METADATA, route.handler) == RequestMethod.GET)
+                .map(route => ({...route, model: responseModel(route.handler)}))
+            const lazyRoutes = getRoutes.filter(route => lazyFields(route.model).length)
             if (!lazyRoutes.length)
                 continue
             const prefix = `lazy: ${controller.name}: GET routes with lazy fields (${lazyRoutes.map(route => route.name).join(', ')})`
@@ -203,14 +210,7 @@ export class LazyFieldInterceptor implements NestInterceptor, OnModuleInit {
                 throw new Error(`${prefix}: the links of ${misplaced.map(route => route.name).join(', ')} would not point to their paths`)
             this.itemModels.set(controller, itemRoute.model)
 
-            const fields = lazyFields(itemRoute.model)
-            for (const lazy of fields.filter(lazy => lazy.linkOnly)) {
-                if (!routes.some(route => route.path == `${itemRoute.path}/@${lazy.field}`))
-                    throw new Error(`${prefix}: link-only field ${lazy.field} has no GET route '${itemRoute.path}/@${lazy.field}'`)
-            }
-            if (fields.every(lazy => lazy.linkOnly))
-                continue
-            const fieldRoute = routes.find(route => route.path == `${itemRoute.path}${FIELD_SEGMENT}`)
+            const fieldRoute = getRoutes.find(route => route.path == `${itemRoute.path}${FIELD_SEGMENT}`)
             if (!fieldRoute)
                 throw new Error(`${prefix}: no GET route '${itemRoute.path}${FIELD_SEGMENT}'`)
             this.fieldRouteModels.set(fieldRoute.handler, itemRoute.model)
@@ -219,16 +219,12 @@ export class LazyFieldInterceptor implements NestInterceptor, OnModuleInit {
                 model: itemRoute.model,
                 sources: this.checkSources(controller, itemRoute.model),
             })
-            for (const route of routes.slice(routes.indexOf(fieldRoute) + 1)) {
-                if (/\/@[^/]+$/.test(route.path))
-                    throw new Error(`lazy: ${controller.name}.${route.name}: '${route.path}' is declared after '${fieldRoute.path}', which matches it first`)
-            }
         }
     }
 
     /**
      * The controller's service, the one injected provider with `lazyFields`, has a source for every lazy field of
-     * the item response class except the link-only ones, and none for other fields; returns its sources
+     * the item response class and none for other fields; returns its sources
      */
     private checkSources(controller: Type<unknown>, model: Type<unknown>): LazyFieldSources {
         const providers = this.discovery.getProviders()
@@ -239,7 +235,7 @@ export class LazyFieldInterceptor implements NestInterceptor, OnModuleInit {
         const prefix = `lazy: ${controller.name}: ${model.name} has lazy fields`
         if (sources.length != 1)
             throw new Error(`${prefix}, but ${sources.length} of the services injected into the controller have lazyFields (one expected)`)
-        const fields = lazyFields(model).filter(lazy => !lazy.linkOnly).map(lazy => lazy.field)
+        const fields = lazyFields(model).map(lazy => lazy.field)
         const missing = fields.filter(field => !sources[0][field])
         if (missing.length)
             throw new Error(`${prefix}, but no sources for ${missing.join(', ')}`)
@@ -271,15 +267,14 @@ export class LazyFieldInterceptor implements NestInterceptor, OnModuleInit {
     }
 
     /**
-     * The lazy field of a `<item>/@<field>` request; 404 for a field that is not lazy or link-only (served by its
-     * own route)
+     * The lazy field of a `<item>/@<field>` request; 404 for a field that is not lazy
      */
     private fieldRequest(context: ExecutionContext, req: Request): LazyField | undefined {
         const itemModel = this.fieldRouteModels.get(context.getHandler())
         if (!itemModel)
             return undefined
         const lazy = lazyField(itemModel, `${req.params[FIELD_PARAM]}`)
-        if (!lazy || lazy.linkOnly)
+        if (!lazy)
             throw new NotFoundException()
         return lazy
     }
@@ -303,7 +298,7 @@ export class LazyFieldInterceptor implements NestInterceptor, OnModuleInit {
      */
     private checkInlineParameter(req: Request, model: Type<unknown> | undefined): InlineParameter {
         const inline = parseInline(req.query?.inline)
-        const invalid = inline.fields.filter(field => !lazyField(model, field) || lazyField(model, field).linkOnly)
+        const invalid = inline.fields.filter(field => !lazyField(model, field))
         if (invalid.length && !isAllowUnknownParams(req.query as QueriesDictionary))
             throw notPossibleError(invalid)
         inline.fields = inline.fields.filter(field => !invalid.includes(field))
@@ -322,8 +317,7 @@ export class LazyFieldInterceptor implements NestInterceptor, OnModuleInit {
             if (expand) {
                 inline.expand = expand.paths
                 for (const field of expand.paths.keys()) {
-                    const lazy = lazyField(model, field)
-                    if (lazy && !lazy.linkOnly)
+                    if (lazyField(model, field))
                         inline.fields.add(field)
                 }
             }
@@ -357,24 +351,22 @@ export class LazyFieldInterceptor implements NestInterceptor, OnModuleInit {
         const value = object[lazy.field]
         if (value === undefined)
             return
-        const link: LazyLink = {type: 'link', url: `${url}/@${lazy.field}`}
-        if (!lazy.linkOnly) {
-            const placeholder = placeholderCount(value)
-            const count = placeholder ?? (Array.isArray(value) ? value.length : value === null ? 0 : 1)
-            const max = inlineMaxItems()
-            if (inline.all || inline.fields.has(lazy.field)) {
-                if (count > max)
-                    throw tooLargeError(lazy.field, count, max, 'item', link.url)
-                if (placeholder === undefined)
-                    return
-                if (inline.budget.exceeded !== undefined)
-                    throw tooLargeError(lazy.field, inline.budget.exceeded, inlineMaxHardLimit(), 'response', link.url)
-                throw new Error(`lazy field ${lazy.field} is inlined, but its data was not loaded`)
-            }
-            if (inline.auto && placeholder === undefined && count <= max)
+        const fieldUrl = `${url}/@${lazy.field}`
+        const placeholder = placeholderCount(value)
+        const count = placeholder ?? (Array.isArray(value) ? value.length : value === null ? 0 : 1)
+        const max = inlineMaxItems()
+        if (inline.all || inline.fields.has(lazy.field)) {
+            if (count > max)
+                throw tooLargeError(lazy.field, count, max, 'item', fieldUrl)
+            if (placeholder === undefined)
                 return
-            link.total_count = count
+            if (inline.budget.exceeded !== undefined)
+                throw tooLargeError(lazy.field, inline.budget.exceeded, inlineMaxHardLimit(), 'response', fieldUrl)
+            throw new Error(`lazy field ${lazy.field} is inlined, but its data was not loaded`)
         }
+        if (inline.auto && placeholder === undefined && count <= max)
+            return
+        const link: LazyLink = {type: 'link', url: fieldUrl, total_count: count}
         object[lazy.field] = link
         delete object[`${lazy.field}${EXPAND_SUFFIX}`]
     }

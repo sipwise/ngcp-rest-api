@@ -150,7 +150,7 @@ Listenfelder eines Eintrags können viele Einträge enthalten, z. B. die `alias_
 }
 ```
 
-Der Link zeigt auf das Feld als Collection: Pfad des Eintrags, `/@` und Feldname. Sie wird nur mit GET gelesen und unterstützt Paging, Sortieren und Filtern wie jede andere Collection, mit den Filtern, die bei ihrer Operation aufgeführt sind. Einträge, die einfache Werte sind, etwa die IDs in `pbx_group_ids`, werden dort als `{"value": 12}` geliefert und nach `value` gefiltert und sortiert. Diese Collections gibt es nur pro Eintrag, ein `/subscribers/@alias_numbers` gibt es nicht.
+Der Link zeigt auf das Feld als Collection: Pfad des Eintrags, `/@` und Feldname. Das Präfix `/@` ist diesen Collections vorbehalten, kein anderer Pfad verwendet es. Sie wird nur mit GET gelesen und unterstützt Paging, Sortieren und Filtern wie jede andere Collection, mit den Filtern, die bei ihrer Operation aufgeführt sind. Einträge, die einfache Werte sind, etwa die IDs in `pbx_group_ids`, werden dort als `{"value": 12}` geliefert und nach `value` gefiltert und sortiert. Diese Collections gibt es nur pro Eintrag, ein `/subscribers/@alias_numbers` gibt es nicht.
 
 ```http
 GET /api/v2/subscribers/5/@alias_numbers?order_by=sn&rows=100&page=2
@@ -170,7 +170,7 @@ GET /api/v2/subscribers/5?inline=alias_numbers
 GET /api/v2/subscribers?customer_id=3&inline=auto
 ```
 
-Ein genanntes oder durch `all` eingebettetes Feld mit mehr als 1000 Einträgen führt zu 422 mit der URL seiner Collection: lesen Sie es dort seitenweise. Ebenso genannte Felder, die zusammen mehr als 10000 Einträge in einer Antwort haben (alle Einträge einer Liste und expandierte Einträge zählen): lesen Sie weniger Zeilen oder verwenden Sie `auto`. Die Limits sind die Plattform-Einstellungen `performance.lazy_load.inline_max_items` (Standard 1000) und `performance.lazy_load.inline_max_hard_limit` (Standard 10000). Ein Name, der kein Lazy-Feld der Antwort ist, führt zu 422, `all` und `auto` zusammen zu 400. Manche Felder sind nur Links (`vars` und `preview` von Rechnungsvorlagen): sie haben kein `total_count` und lassen sich nicht einbetten.
+Ein genanntes oder durch `all` eingebettetes Feld mit mehr als 1000 Einträgen führt zu 422 mit der URL seiner Collection: lesen Sie es dort seitenweise. Ebenso genannte Felder, die zusammen mehr als 10000 Einträge in einer Antwort haben (alle Einträge einer Liste und expandierte Einträge zählen): lesen Sie weniger Zeilen oder verwenden Sie `auto`. Die Limits sind die Plattform-Einstellungen `performance.lazy_load.inline_max_items` (Standard 1000) und `performance.lazy_load.inline_max_hard_limit` (Standard 10000). Ein Name, der kein Lazy-Feld der Antwort ist, führt zu 422, `all` und `auto` zusammen zu 400.
 
 Schreibende Anfragen mit `Prefer: return=representation` liefern ihre Einträge wie GET, daher nehmen auch sie `inline`. Ein Link ist kein Wert: PUT ersetzt den ganzen Eintrag und lehnt einen zurückgeschickten Link mit 422 ab. Lesen Sie den Eintrag mit `inline=all`, bevor Sie ihn mit PUT ändern, oder ändern Sie einzelne Felder mit PATCH. Nicht jedes eingebettete Feld hat die Form der Anfrage: entfernen Sie `effective_start_time` aus den Einträgen der Kunden-`billing_profiles` und senden Sie die `values` von Conditions als einfache Strings statt als `{"id", "value"}`-Objekte.
 

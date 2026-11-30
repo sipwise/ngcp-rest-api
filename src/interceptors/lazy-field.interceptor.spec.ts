@@ -1,4 +1,4 @@
-import {CallHandler, Controller, ExecutionContext, Get, HttpException, HttpStatus, NotFoundException, Type} from '@nestjs/common'
+import {CallHandler, Controller, ExecutionContext, Get, HttpException, HttpStatus, NotFoundException, Post, Type} from '@nestjs/common'
 import {ApplicationConfig, DiscoveryService, Reflector} from '@nestjs/core'
 import {ApiOkResponse, ApiProperty} from '@nestjs/swagger'
 import {Request} from 'express'
@@ -10,7 +10,7 @@ import {LazyFieldInterceptor, parseInline} from './lazy-field.interceptor'
 import {AppService} from '~/app.service'
 import {expandConfig} from '~/config/expand.config'
 import {Expand, NoExpand} from '~/decorators/expand.decorator'
-import {Lazy, LinkOnly, NotLazy, lazyFields} from '~/decorators/lazy.decorator'
+import {Lazy, NotLazy, lazyFields} from '~/decorators/lazy.decorator'
 import {ResponseModel} from '~/decorators/response-model.decorator'
 import {ApiErrorException} from '~/helpers/errors.helper'
 import {NO_INLINE, inlineRequest, isInlined, lazyArray, lazyFieldRequest, memoryFieldSource, setInlineRequest} from '~/helpers/lazy-field.helper'
@@ -44,11 +44,6 @@ class OwnerDto {
     }
 }
 
-class PreviewDto {
-    @ApiProperty()
-        url: string
-}
-
 class ThingDto {
     @ApiProperty()
         id: number
@@ -69,9 +64,6 @@ class ThingDto {
     @Lazy()
     @ApiProperty({type: EntryDto, nullable: true})
         best?: EntryDto | null
-    @LinkOnly()
-    @ApiProperty({type: PreviewDto})
-        preview?: PreviewDto
 
     constructor(values: Partial<ThingDto>) {
         Object.assign(this, values)
@@ -137,12 +129,6 @@ class ThingController {
     @Get()
     @ResponseModel(ThingDto)
     readAll(): void {
-        return
-    }
-
-    @Get(':id/@preview')
-    @ApiOkResponse({type: PreviewDto})
-    readPreview(): void {
         return
     }
 
@@ -253,7 +239,6 @@ function thing(id: number, values: Partial<ThingDto> = {}): ThingDto {
         tags: ['x', 'y', 'z'],
         links: ['/api/foo'],
         best: new EntryDto('best', 1),
-        preview: {url: '/api/things/1/@preview'},
         ...values,
     })
 }
@@ -301,13 +286,12 @@ describe('LazyFieldInterceptor', () => {
     })
 
     describe('detection', () => {
-        it('takes array fields, @Lazy() and @LinkOnly() fields, not @NotLazy() ones', () => {
+        it('takes array fields and @Lazy() fields, not @NotLazy() ones', () => {
             expect(lazyFields(ThingDto)).toEqual([
-                {field: 'entries', linkOnly: false, isArray: true, itemClass: EntryDto},
-                {field: 'tags', linkOnly: false, isArray: true, itemClass: undefined},
-                {field: 'owner_ids', linkOnly: false, isArray: true, itemClass: undefined},
-                {field: 'best', linkOnly: false, isArray: false, itemClass: EntryDto},
-                {field: 'preview', linkOnly: true, isArray: false, itemClass: PreviewDto},
+                {field: 'entries', isArray: true, itemClass: EntryDto},
+                {field: 'tags', isArray: true, itemClass: undefined},
+                {field: 'owner_ids', isArray: true, itemClass: undefined},
+                {field: 'best', isArray: false, itemClass: EntryDto},
             ])
             expect(lazyFields(EntryDto)).toEqual([])
             expect(lazyFields(undefined)).toEqual([])
@@ -339,7 +323,6 @@ describe('LazyFieldInterceptor', () => {
             expect(result.entries).toEqual({type: 'link', url: '/api/things/1/@entries', total_count: 2})
             expect(result.tags).toEqual({type: 'link', url: '/api/things/1/@tags', total_count: 3})
             expect(result.best).toEqual({type: 'link', url: '/api/things/1/@best', total_count: 1})
-            expect(result.preview).toEqual({type: 'link', url: '/api/things/1/@preview'})
             expect(result.links).toEqual(['/api/foo'])
             expect(result.id).toEqual(1)
         })
@@ -393,11 +376,10 @@ describe('LazyFieldInterceptor', () => {
             expect(isInlined(req, 'tags')).toBe(false)
         })
 
-        it('inlines all lazy fields but link-only ones with all', async () => {
+        it('inlines all lazy fields with all', async () => {
             const [result] = await run(request({inline: 'all'}), [thing(1)]) as ThingDto[]
             expect(result.entries).toHaveLength(2)
             expect(result.tags).toHaveLength(3)
-            expect(result.preview).toEqual({type: 'link', url: '/api/things/1/@preview'})
         })
 
         it('inlines per row by count with auto', async () => {
@@ -457,7 +439,6 @@ describe('LazyFieldInterceptor', () => {
             ['nope'],
             ['id'],
             ['links'],
-            ['preview'],
         ])('rejects inline=%s with 422 INLINE_NOT_POSSIBLE', async field => {
             const err = await caught(run(request({inline: field}), [thing(1)])) as ApiErrorException
             expect(err.getStatus()).toEqual(HttpStatus.UNPROCESSABLE_ENTITY)
@@ -550,7 +531,6 @@ describe('LazyFieldInterceptor', () => {
             ['nope'],
             ['id'],
             ['links'],
-            ['preview'],
         ])('is 404 for @%s, before the handler', async name => {
             expect(await caught(run(field(name), () => {
                 throw new Error('handler called')
@@ -601,16 +581,10 @@ describe('LazyFieldInterceptor', () => {
             expect(() => lazyInterceptor([BrokenController])).toThrow(/the links of readOther would not point to their paths/)
         })
 
-        it('requires the @:field route and dedicated routes of link-only fields declared before it', () => {
+        it('requires the @:field route', () => {
             @Controller('missing')
             class MissingController {
                 constructor(readonly service: ThingService) {
-                }
-
-                @Get(':id/@preview')
-                @ApiOkResponse({type: PreviewDto})
-                readPreview(): void {
-                    return
                 }
 
                 @Get(':id')
@@ -620,74 +594,27 @@ describe('LazyFieldInterceptor', () => {
                 }
             }
             expect(() => lazyInterceptor([MissingController])).toThrow(/no GET route ':id\/@:field'/)
-
-            @Controller('missing')
-            class MissingPreviewController {
-                constructor(readonly service: ThingService) {
-                }
-
-                @Get(':id')
-                @ApiOkResponse({type: ThingDto})
-                read(): void {
-                    return
-                }
-
-                @Get(':id/@:field')
-                readField(): void {
-                    return
-                }
-            }
-            expect(() => lazyInterceptor([MissingPreviewController])).toThrow(/link-only field preview has no GET route ':id\/@preview'/)
-
-            @Controller('late')
-            class LateController {
-                constructor(readonly service: ThingService) {
-                }
-
-                @Get(':id')
-                @ApiOkResponse({type: ThingDto})
-                read(): void {
-                    return
-                }
-
-                @Get(':id/@:field')
-                readField(): void {
-                    return
-                }
-
-                @Get(':id/@preview')
-                @ApiOkResponse({type: PreviewDto})
-                readPreview(): void {
-                    return
-                }
-            }
-            expect(() => lazyInterceptor([LateController])).toThrow(/readPreview: ':id\/@preview' is declared after ':id\/@:field'/)
         })
 
-        it('needs no @:field route when all lazy fields are link-only', () => {
-            class LinksDto {
-                @ApiProperty()
-                    id: number
-                @LinkOnly()
-                @ApiProperty({type: PreviewDto})
-                    preview: PreviewDto
-            }
-
-            @Controller('links')
-            class LinksController {
-                @Get(':id')
-                @ApiOkResponse({type: LinksDto})
-                read(): void {
-                    return
-                }
-
+        it('reserves /@ for the @:field route, on every controller and method', () => {
+            @Controller('previews')
+            class PreviewController {
                 @Get(':id/@preview')
-                @ApiOkResponse({type: PreviewDto})
                 readPreview(): void {
                     return
                 }
             }
-            expect(() => lazyInterceptor([LinksController])).not.toThrow()
+            expect(() => lazyInterceptor([PreviewController])).toThrow(/readPreview: '\/@' in ':id\/@preview' is reserved/)
+
+            @NoExpand()
+            @Controller('jobs')
+            class JobController {
+                @Post(':id/@run')
+                run(): void {
+                    return
+                }
+            }
+            expect(() => lazyInterceptor([JobController])).toThrow(/run: '\/@' in ':id\/@run' is reserved/)
         })
 
         it('requires exactly one source per lazy field in the one injected service with lazyFields', () => {
@@ -703,12 +630,6 @@ describe('LazyFieldInterceptor', () => {
                 @Get(':id')
                 @ApiOkResponse({type: ThingDto})
                 read(): void {
-                    return
-                }
-
-                @Get(':id/@preview')
-                @ApiOkResponse({type: PreviewDto})
-                readPreview(): void {
                     return
                 }
 

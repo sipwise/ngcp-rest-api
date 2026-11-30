@@ -31,11 +31,12 @@ const LINK_SCHEMA_OBJECT: SchemaObject = {
     required: [
         'type',
         'url',
+        'total_count',
     ],
     properties: {
         type: {type: 'string', enum: ['link'], description: 'Always `link`'},
         url: {type: 'string', description: 'Url of the field\'s collection', example: '/api/v2/subscribers/1/@alias_numbers'},
-        total_count: {type: 'number', description: 'Number of items of the field (not on link-only fields)'},
+        total_count: {type: 'number', description: 'Number of items of the field'},
     },
 }
 
@@ -134,7 +135,7 @@ export function addLazyFieldOperations(document: OpenAPIObject, routes: LazyFiel
         delete document.paths[path]
         const properties = (schemas[schemaName(fieldRoute.model)] as SchemaObject).properties
         const itemParam = itemParamName(path)
-        for (const lazy of lazyFields(fieldRoute.model).filter(lazy => !lazy.linkOnly)) {
+        for (const lazy of lazyFields(fieldRoute.model)) {
             const operation = fieldOperation(route, itemParam, lazy.field, properties[lazy.field] as SchemaObject,
                 fieldRoute.sources[lazy.field].search)
             document.paths[path.replace(`/{id}${FIELD_PATH_SUFFIX}`, `/{${itemParam}}/@${lazy.field}`)] = {get: operation}
@@ -157,9 +158,8 @@ function inlineParameter(fields: string[]): ParameterObject {
 }
 
 /**
- * Documents lazy fields: the properties of the response schemas become `oneOf` the link and the data (link-only
- * fields: the link), and the GET operations returning them take `inline`. Runs after the expand documentation,
- * which reads the data schemas.
+ * Documents lazy fields: the properties of the response schemas become `oneOf` the link and the data, and the GET
+ * operations returning them take `inline`. Runs after the expand documentation, which reads the data schemas.
  * @param models response DTO classes of all routes
  */
 export function addLazyFieldDocumentation(document: OpenAPIObject, models: Iterable<Type<unknown>>): void {
@@ -175,11 +175,9 @@ export function addLazyFieldDocumentation(document: OpenAPIObject, models: Itera
             continue
         for (const lazy of fields) {
             const {description, ...data} = schema.properties[lazy.field] as SchemaObject
-            schema.properties[lazy.field] = lazy.linkOnly
-                ? {description, allOf: [link]}
-                : {description, oneOf: [link, data]}
+            schema.properties[lazy.field] = {description, oneOf: [link, data]}
         }
-        inlineFields.set(name, fields.filter(lazy => !lazy.linkOnly).map(lazy => lazy.field).sort())
+        inlineFields.set(name, fields.map(lazy => lazy.field).sort())
     }
     for (const pathItem of Object.values(document.paths)) {
         const fields = pathItem.get ? inlineFields.get(responseSchemaName(pathItem.get)) ?? [] : []

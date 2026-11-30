@@ -331,13 +331,12 @@ describe('Swagger', () => {
         const link = {$ref: '#/components/schemas/LazyFieldLink'}
 
         const schemas = json.body.components.schemas
-        expect(schemas.LazyFieldLink.required).toEqual(['type', 'url'])
+        expect(schemas.LazyFieldLink.required).toEqual(['type', 'url', 'total_count'])
         expect(schemas.SubscriberResponseDto.properties.alias_numbers.oneOf).toEqual([
             link,
             {type: 'array', items: {$ref: '#/components/schemas/SubscriberAliasNumberResponseDto'}},
         ])
         expect(schemas.SubscriberResponseDto.properties.pbx_group_ids.description).toMatch(/\(expandable\)$/)
-        expect(schemas.InvoiceTemplateResponseDto.properties.vars.allOf).toEqual([link])
 
         const inline = paths['/api/subscribers'].get.parameters.find(param => 'name' in param && param.name == 'inline')
         expect(inline).toEqual(expect.objectContaining({
@@ -377,8 +376,11 @@ describe('Swagger', () => {
         const queryNames = conditionValues.parameters.filter(param => 'in' in param && param.in == 'query').map(param => 'name' in param ? param.name : '')
         expect(queryNames).toEqual(expect.arrayContaining(['id', 'value', 'page', 'rows', 'order_by']))
         expect(queryNames).not.toContain('match_name')
-        // link-only fields keep their own operations
-        expect(paths['/api/templates/invoices/{id}/@vars'].get.operationId).toEqual('InvoiceTemplateController_readVars')
+        expect(paths['/api/templates/invoices/{id}/vars'].get.operationId).toEqual('InvoiceTemplateController_readVars')
+        expect(paths['/api/templates/invoices/{id}/@vars']).toBeUndefined()
+        expect(paths['/api/templates/invoices/{id}/@preview']).toBeUndefined()
+        expect(Object.keys((paths['/api/templates/invoices/{id}'].get.responses['200'] as ResponseObject).content))
+            .toEqual(expect.arrayContaining(['application/json', 'image/svg+xml', 'application/pdf']))
     })
 
     it('describes every schema property, parameter and operation in the v2 style', async () => {

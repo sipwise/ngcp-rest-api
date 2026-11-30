@@ -9,7 +9,6 @@ const LAZY_FIELDS_KEY = 'lazy:fields'
 enum LazyMode {
     Lazy = 'lazy',
     NotLazy = 'not-lazy',
-    LinkOnly = 'link-only',
 }
 
 /**
@@ -17,8 +16,6 @@ enum LazyMode {
  */
 export interface LazyField {
     field: string
-    // never inlined, no count: served by a dedicated `@<field>` route only
-    linkOnly: boolean
     isArray: boolean
     // class of the items (arrays) or of the object; undefined for scalars
     itemClass?: Type<unknown>
@@ -52,16 +49,10 @@ export const NotLazy = (): PropertyDecorator => fieldDecorator(LazyMode.NotLazy)
  */
 export const Lazy = (): PropertyDecorator => fieldDecorator(LazyMode.Lazy)
 
-/**
- * A field that is only a link to its dedicated `@<field>` route: never inlined, no count
- */
-export const LinkOnly = (): PropertyDecorator => fieldDecorator(LazyMode.LinkOnly)
-
 const lazyFieldsByModel = new WeakMap<Type<unknown>, LazyField[]>()
 
 /**
- * Lazy fields of a response class: its documented array fields without @NotLazy(), plus the @Lazy() and
- * @LinkOnly() fields
+ * Lazy fields of a response class: its documented array fields without @NotLazy(), plus the @Lazy() fields
  */
 export function lazyFields(model: Type<unknown> | undefined): LazyField[] {
     if (!model)
@@ -77,15 +68,15 @@ export function lazyFields(model: Type<unknown> | undefined): LazyField[] {
         const isArray = property.isArray === true || property.type === 'array'
             || Reflect.getMetadata('design:type', model.prototype, field) === Array
         const mode = modes.get(field) ?? (isArray ? LazyMode.Lazy : undefined)
-        if (mode == LazyMode.Lazy || mode == LazyMode.LinkOnly)
-            fields.push({field, linkOnly: mode == LazyMode.LinkOnly, isArray, itemClass: modelClass(property.type)})
+        if (mode == LazyMode.Lazy)
+            fields.push({field, isArray, itemClass: modelClass(property.type)})
     }
     lazyFieldsByModel.set(model, fields)
     return fields
 }
 
 /**
- * Lazy field of a response class by name, also link-only ones; undefined if the field is not lazy
+ * Lazy field of a response class by name; undefined if the field is not lazy
  */
 export function lazyField(model: Type<unknown> | undefined, field: string): LazyField | undefined {
     return lazyFields(model).find(lazy => lazy.field == field)
