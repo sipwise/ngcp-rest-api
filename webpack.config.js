@@ -93,7 +93,7 @@ module.exports =
         test: /pdfkit\/js\/pdfkit\.js$/,
         loader: 'string-replace-loader',
         options: {
-          search: "require\\$1\\('#standard-fonts/(\\w+)'\\)",
+          search: "require\\$1\\('\\./standard-fonts/(\\w+)\\.cjs'\\)",
           replace: "require('pdfkit/standard-fonts/$1')",
           flags: 'g',
           strict: true,

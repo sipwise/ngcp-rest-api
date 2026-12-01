@@ -184,8 +184,6 @@ export class RewriteRuleService implements CrudService<internal.RewriteRule> {
         return changed
     }
 
-    // TODO: required for mocking, as esbuild-jest has issues with jest mock"
-    // patterns and will be reviewed after packages upgrade
     reloadDialPlanAfterCommit(sr: ServiceRequest): void {
         runOnceOnTransactionCommit('rewrite-rules-dialplan-reload', async () => await this.ruleRedisRepo.reloadDialPlan(sr))
     }

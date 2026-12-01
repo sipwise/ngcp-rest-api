@@ -123,8 +123,6 @@ export class RewriteRuleSetService implements CrudService<internal.RewriteRuleSe
         return deletedIds
     }
 
-    // TODO: required for mocking, as esbuild-jest has issues with jest mock
-    // patterns and will be reviewed after packages upgrade
     reloadDialPlanAfterCommit(sr: ServiceRequest): void {
         runOnceOnTransactionCommit('rewrite-rules-dialplan-reload', async () => await this.ruleSetRedisRepo.reloadDialPlan(sr))
     }
