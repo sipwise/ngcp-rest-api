@@ -1,5 +1,4 @@
 import {Injectable} from '@nestjs/common'
-import {MariaDbRepository} from 'repositories/mariadb.repository'
 import {In, SelectQueryBuilder} from 'typeorm'
 
 import {DomainSearchDto} from '~/api/domains/dto/domain-search.dto'
@@ -10,6 +9,7 @@ import {SearchLogic} from '~/helpers/search-logic.helper'
 import {mapYield} from '~/helpers/yield.helper'
 import {ServiceRequest} from '~/interfaces/service-request.interface'
 import {LoggerService} from '~/logger/logger.service'
+import {MariaDbRepository} from '~/repositories/mariadb.repository'
 
 
 

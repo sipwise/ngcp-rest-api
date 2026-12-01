@@ -1,4 +1,4 @@
-import {internal} from 'entities'
+import {internal} from '~/entities'
 
 export interface PbxGroupInternalEntity {
     provisioningGroupId?: number

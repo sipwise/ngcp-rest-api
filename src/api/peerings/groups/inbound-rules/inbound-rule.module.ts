@@ -1,11 +1,11 @@
 import {Module,forwardRef} from '@nestjs/common'
-import {JournalModule} from 'api/journals/journal.module'
 
 import {PeeringInboundRuleController} from './inbound-rule.controller'
 import {PeeringInboundRuleService} from './inbound-rule.service'
 import {PeeringInboundRuleMariadbRepository} from './repositories/inbound-rule.mariadb.repository'
 import {PeeringInboundRuleRedisRepository} from './repositories/inbound-rule.redis.repository'
 
+import {JournalModule} from '~/api/journals/journal.module'
 import {TaskAgentModule} from '~/helpers/task-agent.module'
 
 @Module({

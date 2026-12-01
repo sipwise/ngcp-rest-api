@@ -1,7 +1,6 @@
 import {Injectable} from '@nestjs/common'
 import {PassportStrategy} from '@nestjs/passport'
 import {Request} from 'express'
-import {ServiceRequest} from 'interfaces/service-request.interface'
 import {Strategy, StrategyOptionsWithRequest} from 'passport-jwt'
 
 import {AuthService} from './auth.service'
@@ -11,6 +10,7 @@ import {AuthTokenRedisRepository} from '~/api/auth/tokens/repositories/token.red
 import {AppService} from '~/app.service'
 import {jwtConstants} from '~/config/constants.config'
 import {db} from '~/entities'
+import {ServiceRequest} from '~/interfaces/service-request.interface'
 import {LoggerService} from '~/logger/logger.service'
 
 /**

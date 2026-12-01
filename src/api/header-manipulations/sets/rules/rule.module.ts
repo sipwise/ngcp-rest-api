@@ -1,5 +1,4 @@
 import {Module,forwardRef} from '@nestjs/common'
-import {JournalModule} from 'api/journals/journal.module'
 
 import {HeaderManipulationRuleMariadbRepository} from './repositories/rule.mariadb.repository'
 import {HeaderManipulationRuleController} from './rule.controller'
@@ -7,6 +6,7 @@ import {HeaderManipulationRuleService} from './rule.service'
 
 import {HeaderManipulationSetMariadbRepository} from '~/api/header-manipulations/sets/repositories/set.mariadb.repository'
 import {HeaderManipulationSetRedisRepository} from '~/api/header-manipulations/sets/repositories/set.redis.repository'
+import {JournalModule} from '~/api/journals/journal.module'
 import {TaskAgentModule} from '~/helpers/task-agent.module'
 
 @Module({

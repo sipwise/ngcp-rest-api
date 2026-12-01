@@ -1,5 +1,4 @@
 import {Module,forwardRef} from '@nestjs/common'
-import {JournalModule} from 'api/journals/journal.module'
 
 import {RewriteRuleSetMariadbRepository} from './repositories/set.mariadb.repository'
 import {RewriteRuleSetRedisRepository} from './repositories/set.redis.repository'
@@ -9,6 +8,7 @@ import {RewriteRuleService} from './rules/rule.service'
 import {RewriteRuleSetController} from './set.controller'
 import {RewriteRuleSetService} from './set.service'
 
+import {JournalModule} from '~/api/journals/journal.module'
 import {TaskAgentModule} from '~/helpers/task-agent.module'
 
 @Module({

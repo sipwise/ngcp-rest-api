@@ -28,10 +28,6 @@ module.exports =
     ],
     coverageDirectory: '../coverage',
     testEnvironment: 'node',
-    moduleDirectories: [
-        'node_modules',
-        'src',
-    ],
     slowTestThreshold: 15,
     // each worker loads the whole app (up to ~1 GB)
     maxWorkers: 4,

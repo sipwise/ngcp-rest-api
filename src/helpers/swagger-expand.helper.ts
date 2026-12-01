@@ -1,11 +1,11 @@
 import {Type} from '@nestjs/common'
-import {getSchemaPath} from '@nestjs/swagger'
 import {
     OpenAPIObject,
     OperationObject,
     ParameterObject,
     SchemaObject,
-} from '@nestjs/swagger/dist/interfaces/open-api-spec.interface'
+    getSchemaPath,
+} from '@nestjs/swagger'
 
 import {
     EXPAND_SUFFIX,

@@ -1,14 +1,14 @@
 import {ApiProperty} from '@nestjs/swagger'
 import {Type} from 'class-transformer'
 import {IsBoolean, IsEnum, IsInt, IsNotEmpty, IsString, ValidateNested} from 'class-validator'
-import {UrlReferenceType} from 'enums/url-reference-type.enum'
-import {UrlReference} from 'types/url-reference.type'
 
 import {Expand} from '~/decorators/expand.decorator'
 import {ResponseDto} from '~/dto/response.dto'
 import {internal} from '~/entities'
 import {HeaderRuleDirection} from '~/entities/internal/header-rule.internal.entity'
+import {UrlReferenceType} from '~/enums/url-reference-type.enum'
 import {ResponseDtoOptions} from '~/types/response-dto-options'
+import {UrlReference} from '~/types/url-reference.type'
 
 
 export class HeaderManipulationRuleResponseDto extends ResponseDto {

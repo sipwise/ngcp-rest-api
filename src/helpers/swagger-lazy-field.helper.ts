@@ -5,7 +5,7 @@ import {
     ParameterObject,
     ReferenceObject,
     SchemaObject,
-} from '@nestjs/swagger/dist/interfaces/open-api-spec.interface'
+} from '@nestjs/swagger'
 
 import {paginatedSchema} from '~/decorators/api-paginated-response.decorator'
 import {SEARCH_QUERY_ORDER_KEY, SearchQueryParam, searchQueryParams} from '~/decorators/api-search-query.decorator'

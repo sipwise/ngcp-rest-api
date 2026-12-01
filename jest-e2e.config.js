@@ -30,10 +30,6 @@ module.exports =
     ],
     coverageDirectory: '../coverage',
     testEnvironment: 'node',
-    moduleDirectories: [
-        'node_modules',
-        'src',
-    ],
     slowTestThreshold: 15,
     testTimeout: 60 * 1000,
     maxWorkers: 6,
