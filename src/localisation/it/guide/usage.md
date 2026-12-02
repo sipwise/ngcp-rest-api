@@ -3273,7 +3273,7 @@ IO.inspect(res.status)
 
 ### Modificare (PATCH)
 
-Modifica il cognome del contatto 7 con un JSON Patch.
+Modifica il cognome del contatto 7 con un JSON Patch. Le operazioni, esempi su oggetti e liste, e gli errori si trovano in "JSON Patch" in Concetti.
 
 ```shell Basic Auth
 # curl

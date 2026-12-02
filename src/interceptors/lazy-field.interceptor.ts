@@ -18,8 +18,9 @@ import {mergeMap} from 'rxjs/operators'
 import {isObject, parseExpand, respondsWithJson, responseObjects} from './expand.interceptor'
 
 import {EXPAND_SUFFIX, NO_EXPAND_KEY, modelFieldTarget} from '~/decorators/expand.decorator'
-import {LazyField, lazyField, lazyFields} from '~/decorators/lazy.decorator'
+import {LazyField, lazyField, lazyFields, objectLazyFields, runtimeLazyFieldsOptions} from '~/decorators/lazy.decorator'
 import {modelClass, responseModel} from '~/decorators/response-model.decorator'
+import {singletonParentField, singletonUrl} from '~/decorators/singleton-resource.decorator'
 import {isAllowUnknownParams} from '~/helpers/allow-unknown-params.helper'
 import {ApiErrorException, errorMessage} from '~/helpers/errors.helper'
 import {
@@ -28,7 +29,9 @@ import {
     childInlineRequest,
     inlineMaxHardLimit,
     inlineMaxItems,
+    inlineNotPossibleError,
     placeholderCount,
+    placeholderReference,
     setInlineRequest,
 } from '~/helpers/lazy-field.helper'
 import {forEachYield} from '~/helpers/yield.helper'
@@ -54,12 +57,22 @@ import {QueriesDictionary} from '~/interfaces/service-request.interface'
  * 3. `<item>/@<field>` requests (the controller's `:id/@:field` GET route next to its `:id` route): the field
  *    must be lazy (404 otherwise); the service pages it in its source (LazyFieldSource), the items are rendered
  *    as objects of the field's item class, scalars as `{value: x}`.
+ *
+ * Runtime lazy fields (@RuntimeLazyFields(), e.g. the lists of the preferences of an owner) are only known per object:
+ * the response DTO registers them (setRuntimeLazyFields), the interceptor renders them like the others, but leaves
+ * the checks of named `inline` fields and of `@<field>` requests to the service, which built their sources. Their
+ * object fields that are never inlined (lazyObject(), the blobs of preferences) become references of their own
+ * type, `{type: 'blob', url, content_type, size}`. Rows of
+ * a singleton resource collection (@SingletonResource(), `GET /domains/preferences`) have no id: their links are
+ * built from the parent id (`/domains/5/preferences/@<field>`).
  */
 
 const INLINE_ALL = 'all'
 const INLINE_AUTO = 'auto'
 // the GET route of `<item>/@<field>`, next to the item GET route
 const FIELD_SEGMENT = '/@:field'
+// the item route of a singleton resource, `:domainId/preferences`: the collection path without the parameter, `preferences`
+const SINGLETON_ITEM_PATH = /^(.*):\w+\/([\w-]+)$/
 const FIELD_PARAM = 'field'
 
 type ResponseObject = Record<string, unknown>
@@ -115,13 +128,6 @@ function invalidInlineError(value: string): ApiErrorException {
     return new ApiErrorException([{parameter: 'inline', code: error.errorCode, message: error.message}], HttpStatus.BAD_REQUEST)
 }
 
-function notPossibleError(fields: string[]): ApiErrorException {
-    return new ApiErrorException(fields.map(field => {
-        const error = errorMessage('INLINE_NOT_POSSIBLE', {field})
-        return {parameter: 'inline', code: error.errorCode, message: error.message}
-    }))
-}
-
 function tooLargeError(field: string, count: number, max: number, scope: 'item' | 'response', url: string): ApiErrorException {
     const error = errorMessage('INLINE_TOO_LARGE', {field, count, max, scope, url})
     return new ApiErrorException([{parameter: 'inline', code: error.errorCode, message: error.message}])
@@ -135,6 +141,20 @@ function methodPath(handler: object): string {
 // the request path without query, the base of the links of an item response
 function requestPath(req: Request): string {
     return (req.originalUrl ?? req.url).split('?')[0].replace(/\/+$/, '')
+}
+
+// url of a collection row: `<collection>/<id>`, for a singleton resource `<parent>/<parent id>/<child>`
+function rowUrl(collectionPath: string, model: Type<unknown>, row: ResponseObject): string {
+    const parentField = singletonParentField(model)
+    return parentField ? singletonUrl(collectionPath, `${row[parentField]}`) : `${collectionPath}/${row.id}`
+}
+
+function isItemRoute(path: string, model: Type<unknown>): boolean {
+    return singletonParentField(model) ? SINGLETON_ITEM_PATH.test(path) : /:\w+$/.test(path)
+}
+
+function itemCollectionPath(path: string, model: Type<unknown>): string {
+    return singletonParentField(model) ? path.replace(SINGLETON_ITEM_PATH, '$1$2') : path.replace(/\/?:\w+$/, '')
 }
 
 @Injectable()
@@ -155,9 +175,11 @@ export class LazyFieldInterceptor implements NestInterceptor, OnModuleInit {
 
     /**
      * Startup checks of the GET routes whose response classes have lazy fields: one of them is the item route (its
-     * path ends with a parameter), the others its collection (the links are built from the request path).
-     * The lazy fields need the `<item>/@:field` route and a source each in the controller's service, no other route
-     * of any controller may contain `/@`. The hard limit of a response must hold at least the cap of one field.
+     * path ends with a parameter, for a singleton resource with a parameter and the child segment), the others its
+     * collection (the links are built from the request path). The lazy fields need the `<item>/@:field` route and a
+     * source each in the controller's service (runtime lazy fields: the service builds them per request), no other
+     * route of any controller may contain `/@`. The hard limit of a response must hold at least the cap of one
+     * field.
      */
     onModuleInit(): void {
         if (inlineMaxHardLimit() < inlineMaxItems())
@@ -196,15 +218,15 @@ export class LazyFieldInterceptor implements NestInterceptor, OnModuleInit {
             const getRoutes = routes
                 .filter(route => Reflect.getMetadata(METHOD_METADATA, route.handler) == RequestMethod.GET)
                 .map(route => ({...route, model: responseModel(route.handler)}))
-            const lazyRoutes = getRoutes.filter(route => lazyFields(route.model).length)
+            const lazyRoutes = getRoutes.filter(route => lazyFields(route.model).length || runtimeLazyFieldsOptions(route.model))
             if (!lazyRoutes.length)
                 continue
             const prefix = `lazy: ${controller.name}: GET routes with lazy fields (${lazyRoutes.map(route => route.name).join(', ')})`
-            const itemRoutes = lazyRoutes.filter(route => /:\w+$/.test(route.path))
+            const itemRoutes = lazyRoutes.filter(route => isItemRoute(route.path, route.model))
             if (itemRoutes.length != 1)
-                throw new Error(`${prefix}: exactly one of them must be an item route, its path ending with a parameter`)
+                throw new Error(`${prefix}: exactly one of them must be an item route, its path ending with a parameter (a singleton resource: with a parameter and the child segment)`)
             const itemRoute = itemRoutes[0]
-            const collectionPath = itemRoute.path.replace(/\/?:\w+$/, '')
+            const collectionPath = itemCollectionPath(itemRoute.path, itemRoute.model)
             const misplaced = lazyRoutes.filter(route => route !== itemRoute && route.path != collectionPath)
             if (misplaced.length)
                 throw new Error(`${prefix}: the links of ${misplaced.map(route => route.name).join(', ')} would not point to their paths`)
@@ -217,7 +239,7 @@ export class LazyFieldInterceptor implements NestInterceptor, OnModuleInit {
             this.fieldRoutes.push({
                 operationId: `${controller.name}_${fieldRoute.name}`,
                 model: itemRoute.model,
-                sources: this.checkSources(controller, itemRoute.model),
+                sources: runtimeLazyFieldsOptions(itemRoute.model) ? {} : this.checkSources(controller, itemRoute.model),
             })
         }
     }
@@ -260,20 +282,24 @@ export class LazyFieldInterceptor implements NestInterceptor, OnModuleInit {
             const isCollection = Array.isArray(data)
             const path = requestPath(req)
             await forEachYield(responseObjects(data), object =>
-                this.renderObject(object, model, inline, isCollection ? `${path}/${object.id}` : path),
+                this.renderObject(object, model, inline, isCollection ? rowUrl(path, model, object) : path),
             )
             return data
         }))
     }
 
     /**
-     * The lazy field of a `<item>/@<field>` request; 404 for a field that is not lazy
+     * The lazy field of a `<item>/@<field>` request, 404 for a field that is not lazy. A runtime lazy field is
+     * checked by the service.
      */
     private fieldRequest(context: ExecutionContext, req: Request): LazyField | undefined {
         const itemModel = this.fieldRouteModels.get(context.getHandler())
         if (!itemModel)
             return undefined
-        const lazy = lazyField(itemModel, `${req.params[FIELD_PARAM]}`)
+        const field = `${req.params[FIELD_PARAM]}`
+        if (runtimeLazyFieldsOptions(itemModel))
+            return {field, isArray: true, inlinable: true}
+        const lazy = lazyField(itemModel, field)
         if (!lazy)
             throw new NotFoundException()
         return lazy
@@ -294,13 +320,15 @@ export class LazyFieldInterceptor implements NestInterceptor, OnModuleInit {
 
     /**
      * Named `inline` fields must be lazy fields of the response class that can be inlined: 422, ignored with
-     * allow_unknown_params
+     * allow_unknown_params. Runtime lazy fields are checked by the service (checkRuntimeInline).
      */
     private checkInlineParameter(req: Request, model: Type<unknown> | undefined): InlineParameter {
         const inline = parseInline(req.query?.inline)
+        if (runtimeLazyFieldsOptions(model))
+            return inline
         const invalid = inline.fields.filter(field => !lazyField(model, field))
         if (invalid.length && !isAllowUnknownParams(req.query as QueriesDictionary))
-            throw notPossibleError(invalid)
+            throw inlineNotPossibleError(invalid)
         inline.fields = inline.fields.filter(field => !invalid.includes(field))
         return inline
     }
@@ -331,7 +359,7 @@ export class LazyFieldInterceptor implements NestInterceptor, OnModuleInit {
      * @param url url of the object, the base of its links
      */
     private renderObject(object: ResponseObject, model: Type<unknown>, inline: InlineRequest, url: string): void {
-        for (const lazy of lazyFields(model))
+        for (const lazy of objectLazyFields(model, object))
             this.renderField(object, lazy, inline, url)
         for (const key of Object.keys(object).filter(key => key.endsWith(EXPAND_SUFFIX))) {
             const field = key.slice(0, -EXPAND_SUFFIX.length)
@@ -355,7 +383,7 @@ export class LazyFieldInterceptor implements NestInterceptor, OnModuleInit {
         const placeholder = placeholderCount(value)
         const count = placeholder ?? (Array.isArray(value) ? value.length : value === null ? 0 : 1)
         const max = inlineMaxItems()
-        if (inline.all || inline.fields.has(lazy.field)) {
+        if (lazy.inlinable && (inline.all || inline.fields.has(lazy.field))) {
             if (count > max)
                 throw tooLargeError(lazy.field, count, max, 'item', fieldUrl)
             if (placeholder === undefined)
@@ -364,10 +392,11 @@ export class LazyFieldInterceptor implements NestInterceptor, OnModuleInit {
                 throw tooLargeError(lazy.field, inline.budget.exceeded, inlineMaxHardLimit(), 'response', fieldUrl)
             throw new Error(`lazy field ${lazy.field} is inlined, but its data was not loaded`)
         }
-        if (inline.auto && placeholder === undefined && count <= max)
+        if (lazy.inlinable && inline.auto && placeholder === undefined && count <= max)
             return
+        const reference = placeholderReference(value)
         const link: LazyLink = {type: 'link', url: fieldUrl, total_count: count}
-        object[lazy.field] = link
+        object[lazy.field] = reference ? {type: reference.type, url: fieldUrl, ...reference.members} : link
         delete object[`${lazy.field}${EXPAND_SUFFIX}`]
     }
 

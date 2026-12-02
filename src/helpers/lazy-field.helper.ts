@@ -3,9 +3,11 @@ import {Request} from 'express'
 
 import {AppService} from '~/app.service'
 import {LazyField} from '~/decorators/lazy.decorator'
+import {isAllowUnknownParams} from '~/helpers/allow-unknown-params.helper'
+import {ApiErrorException, errorMessage} from '~/helpers/errors.helper'
 import {forEachYield} from '~/helpers/yield.helper'
-import {LazyFieldSource, LazyFieldSources, LazyItem} from '~/interfaces/lazy-field-source.interface'
-import {ServiceRequest} from '~/interfaces/service-request.interface'
+import {LazyFieldSource, LazyFieldSources, LazyItem, RuntimeLazyItem} from '~/interfaces/lazy-field-source.interface'
+import {QueriesDictionary, ServiceRequest} from '~/interfaces/service-request.interface'
 
 const INLINE_MAX_ITEMS = 1000
 const INLINE_MAX_HARD_LIMIT = 10000
@@ -118,10 +120,38 @@ export function lazyArray<T>(data: T[] | undefined, totalCount?: number): T[] | 
 }
 
 /**
- * Count of a lazy field value built by lazyArray() without data; undefined for loaded data
+ * The members of a reference to a lazy object field (`{type, url, ...members}`), e.g. a blob with its
+ * content type and size
+ */
+export interface LazyReference {
+    type: string
+    members: Record<string, unknown>
+}
+
+const placeholderReferences = new WeakMap<object, LazyReference>()
+
+/**
+ * Value of a lazy object field that is never inlined: an empty object that only carries its reference, rendered
+ * as `{type, url, ...members}`
+ */
+export function lazyObject(reference: LazyReference): object {
+    const placeholder = {}
+    placeholderReferences.set(placeholder, reference)
+    return placeholder
+}
+
+/**
+ * The count of a lazy field value built by lazyArray() without data, undefined for loaded data
  */
 export function placeholderCount(value: unknown): number | undefined {
     return typeof value == 'object' && value != null ? placeholderCounts.get(value) : undefined
+}
+
+/**
+ * The reference of a lazy field value built by lazyObject(), undefined for other values
+ */
+export function placeholderReference(value: unknown): LazyReference | undefined {
+    return typeof value == 'object' && value != null ? placeholderReferences.get(value) : undefined
 }
 
 /**
@@ -147,13 +177,7 @@ export function mergeLazyFields(...maps: LazyFieldSources[]): LazyFieldSources {
 export async function applyLazyFields(items: LazyItem[], sources: LazyFieldSources, sr?: ServiceRequest): Promise<void> {
     if (!items.length)
         return
-    const ids = items.map(item => item.id)
-    for (const source of Object.values(sources)) {
-        const counts = await source.count(ids)
-        await forEachYield(items, item => {
-            item.lazyCounts = {...item.lazyCounts, [source.property]: counts.get(item.id) ?? 0}
-        })
-    }
+    await countLazyFields(items, sources)
     const inlined = inlinedItems(items, sources, sr?.req)
     for (const [field, source] of Object.entries(sources)) {
         const fieldItems = inlined.get(field)
@@ -161,6 +185,37 @@ export async function applyLazyFields(items: LazyItem[], sources: LazyFieldSourc
         const isLoaded = new Set(fieldItems)
         await forEachYield(items, item => {
             item[source.property] = isLoaded.has(item) ? loaded.get(item.id) ?? [] : undefined
+        })
+    }
+}
+
+/**
+ * applyLazyFields() for the entities of runtime lazy fields (sources built per request): the loaded items go to
+ * `lazyData` by source property
+ */
+export async function applyRuntimeLazyFields(items: RuntimeLazyItem[], sources: LazyFieldSources, sr?: ServiceRequest): Promise<void> {
+    if (!items.length)
+        return
+    await countLazyFields(items, sources)
+    const inlined = inlinedItems(items, sources, sr?.req)
+    for (const [field, source] of Object.entries(sources)) {
+        const fieldItems = inlined.get(field)
+        const loaded = fieldItems.length ? await source.load(fieldItems.map(item => item.id)) : new Map<number, unknown[]>()
+        const isLoaded = new Set(fieldItems)
+        await forEachYield(items, item => {
+            item.lazyData ??= {}
+            item.lazyData[source.property] = isLoaded.has(item) ? loaded.get(item.id) ?? [] : undefined
+        })
+    }
+}
+
+// one count per field for all items
+async function countLazyFields(items: LazyItem[], sources: LazyFieldSources): Promise<void> {
+    const ids = items.map(item => item.id)
+    for (const source of Object.values(sources)) {
+        const counts = await source.count(ids)
+        await forEachYield(items, item => {
+            item.lazyCounts = {...item.lazyCounts, [source.property]: counts.get(item.id) ?? 0}
         })
     }
 }
@@ -210,6 +265,26 @@ function inlinedItems(items: LazyItem[], sources: LazyFieldSources, req?: Reques
         }
     }
     return inlined
+}
+
+export function inlineNotPossibleError(fields: string[]): ApiErrorException {
+    return new ApiErrorException(fields.map(field => {
+        const error = errorMessage('INLINE_NOT_POSSIBLE', {field})
+        return {parameter: 'inline', code: error.errorCode, message: error.message}
+    }))
+}
+
+/**
+ * The `inline` fields named by the request must be among the runtime lazy fields that can be inlined: 422, ignored
+ * with allow_unknown_params. The interceptor leaves this check to the service, which knows the fields.
+ */
+export function checkRuntimeInline(req: Request | undefined, fields: string[]): void {
+    const inline = inlineRequest(req)
+    if (!inline || isAllowUnknownParams(req.query as QueriesDictionary))
+        return
+    const invalid = [...inline.fields].filter(field => !fields.includes(field))
+    if (invalid.length)
+        throw inlineNotPossibleError(invalid)
 }
 
 /**

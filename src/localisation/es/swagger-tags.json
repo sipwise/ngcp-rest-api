@@ -37,7 +37,7 @@
     },
     {
         "name": "Customer",
-        "description": "[/customers] Rutas relacionadas con clientes, incluida la agenda telefónica del cliente"
+        "description": "[/customers] Rutas relacionadas con clientes, incluidas la agenda telefónica del cliente y las preferencias"
     },
     {
         "name": "CustomerContact",
@@ -53,7 +53,7 @@
     },
     {
         "name": "Domain",
-        "description": "[/domains] Dominios que usan los suscriptores y las llamadas"
+        "description": "[/domains] Dominios que usan los suscriptores y las llamadas, con sus preferencias"
     },
     {
         "name": "Fileshare",
@@ -89,7 +89,11 @@
     },
     {
         "name": "Peering",
-        "description": "[/peerings] Rutas de peering, incluidas las reglas de grupo, las reglas entrantes, los servidores y la vista general de las reglas por servidor"
+        "description": "[/peerings] Rutas de peering, incluidas las reglas de grupo, las reglas entrantes, los servidores y sus preferencias, y la vista general de las reglas por servidor"
+    },
+    {
+        "name": "PreferenceMeta",
+        "description": "[/preferences-meta] Definiciones de las preferencias de suscriptores, clientes, dominios, revendedores y servidores de peering"
     },
     {
         "name": "Product",
@@ -97,7 +101,7 @@
     },
     {
         "name": "Reseller",
-        "description": "[/resellers] Definir los revendedores de la plataforma y su agenda telefónica."
+        "description": "[/resellers] Definir los revendedores de la plataforma su agenda telefónica y sus preferencias."
     },
     {
         "name": "RewriteRule",
@@ -109,7 +113,7 @@
     },
     {
         "name": "Subscriber",
-        "description": "[/subscribers] Suscriptores de clientes (cuentas SIP y PBX) con sus números, ajustes PBX, diario y agenda telefónica"
+        "description": "[/subscribers] Suscriptores de clientes (cuentas SIP y PBX) con sus números, ajustes PBX, diario, agenda telefónica, preferencias y preferencias efectivas"
     },
     {
         "name": "SystemContact",

@@ -37,7 +37,7 @@
     },
     {
         "name": "Customer",
-        "description": "[/customers] Routen für Customers, einschließlich des Customer-Telefonbuchs"
+        "description": "[/customers] Routen für Customers, einschließlich des Customer-Telefonbuchs und der Preferences"
     },
     {
         "name": "CustomerContact",
@@ -53,7 +53,7 @@
     },
     {
         "name": "Domain",
-        "description": "[/domains] Domain-Einträge, die von Subscribern und in Anrufen verwendet werden"
+        "description": "[/domains] Domain-Einträge, die von Subscribern und in Anrufen verwendet werden, mit ihren Preferences"
     },
     {
         "name": "Fileshare",
@@ -89,7 +89,11 @@
     },
     {
         "name": "Peering",
-        "description": "[/peerings] Verfügbare Routen für Peering, einschließlich Gruppenregeln, Inbound-Regeln, Servern und der Übersicht der Regeln pro Server"
+        "description": "[/peerings] Verfügbare Routen für Peering, einschließlich Gruppenregeln, Inbound-Regeln, Servern und ihren Preferences sowie der Übersicht der Regeln pro Server"
+    },
+    {
+        "name": "PreferenceMeta",
+        "description": "[/preferences-meta] Definitionen der Preferences von Subscribern, Kunden, Domains, Resellern und Peering-Servern"
     },
     {
         "name": "Product",
@@ -97,7 +101,7 @@
     },
     {
         "name": "Reseller",
-        "description": "[/resellers] Reseller der Plattform und ihr Telefonbuch festlegen."
+        "description": "[/resellers] Reseller der Plattform und ihr Telefonbuch und ihre Preferences festlegen."
     },
     {
         "name": "RewriteRule",
@@ -109,7 +113,7 @@
     },
     {
         "name": "Subscriber",
-        "description": "[/subscribers] Subscriber von Customers (SIP- und PBX-Accounts) mit ihren Nummern, PBX-Einstellungen, Journal und Telefonbuch"
+        "description": "[/subscribers] Subscriber von Customers (SIP- und PBX-Accounts) mit ihren Nummern, PBX-Einstellungen, Journal, Telefonbuch, Preferences und effektiven Preferences"
     },
     {
         "name": "SystemContact",

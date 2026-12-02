@@ -3273,7 +3273,7 @@ IO.inspect(res.status)
 
 ### Modifier (PATCH)
 
-Modifie le nom de famille du contact 7 avec un JSON Patch.
+Modifie le nom de famille du contact 7 avec un JSON Patch. Les opérations, des exemples sur des objets et des listes, et les erreurs se trouvent dans « JSON Patch » sous Concepts.
 
 ```shell Basic Auth
 # curl

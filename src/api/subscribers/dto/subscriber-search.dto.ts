@@ -2,12 +2,7 @@ import {ApiHideProperty, ApiPropertyOptional} from '@nestjs/swagger'
 
 import {DateTimeField, DateTimeKind} from '~/decorators/date-time-field.decorator'
 import {VoipSubscriberStatus} from '~/entities/internal/voip-subscriber.internal.entity'
-import {dateTimeFilter} from '~/helpers/query-builder.helper'
-
-export const conditionFilter = (where: (param: string) => string): object => ({
-    format: (args: string[]): string => args[0],
-    where,
-})
+import {conditionFilter, dateTimeFilter} from '~/helpers/query-builder.helper'
 
 export class SubscriberSearchDto {
     @ApiPropertyOptional({description: 'Id of the subscriber'})

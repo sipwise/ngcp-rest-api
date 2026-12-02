@@ -21,6 +21,7 @@ const NOUNS: Record<string, Noun> = {
     'ncos': {singular: 'NCOS', plural: 'NCOS'},
     'pbx': {singular: 'PBX', plural: 'PBX'},
     'phonebook': {singular: 'phonebook entry', plural: 'phonebook entries'},
+    'preferences-meta': {singular: 'preference', plural: 'preferences'},
     'systemcontacts': {singular: 'system contact', plural: 'system contacts'},
     'templates/invoices': {singular: 'invoice template', plural: 'invoice templates'},
 }
@@ -75,12 +76,18 @@ function qualifiedNoun(groups: string[][], index: number): Noun {
 }
 
 function generatedSummary(path: string, operation: OperationObject): string | undefined {
-    const groups = resourceGroups(path.replace(/\/(journal|@\w+)$/, ''))
+    const groups = resourceGroups(path.replace(/\/(journal|@\w+|@\{\w+\})$/, ''))
     const last = groups.length - 1
     const item = withArticle(qualifiedNoun(groups, last).singular)
     const field = /\/@(\w+)$/.exec(path)?.[1]
     if (field)
         return `List ${field.split('_').map(word => NOUNS[word]?.plural ?? word).join(' ')} of ${item}`
+    // the runtime lazy fields of the item, `@{attribute}`: of `the preferences of a domain`
+    const runtimeKey = /\/@\{(\w+)\}$/.exec(path)?.[1]
+    if (runtimeKey) {
+        const owner = last ? `the ${nounOf(groups[last]).plural} of ${withArticle(qualifiedNoun(groups, last - 1).singular)}` : item
+        return `Get ${withArticle(runtimeKey)} of ${owner}`
+    }
     if (path.endsWith('/journal'))
         return `List journal entries of ${item}`
     const template = SUMMARIES[operation.operationId?.split('_')[1]]

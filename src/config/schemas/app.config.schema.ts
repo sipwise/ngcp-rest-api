@@ -1,5 +1,5 @@
 import {Type} from 'class-transformer'
-import {IsNumber, IsOptional, ValidateNested} from 'class-validator'
+import {IsNumber, IsObject, IsOptional, ValidateNested} from 'class-validator'
 
 import {CommonConfig} from './common.config.schema'
 import {CsvConfig} from './csv.config.schema'
@@ -83,4 +83,9 @@ export class AppConfig {
     @IsNumber()
     @IsOptional()
         post_return_max_link?: number
+
+    // values of preferences that come from the platform configuration (config.yml), by attribute
+    @IsOptional()
+    @IsObject()
+        preferences?: Record<string, string | number>
 }

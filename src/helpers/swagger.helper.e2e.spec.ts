@@ -433,6 +433,11 @@ describe('Swagger', () => {
         expect(json.body.paths['/api/subscribers/{subscriberId}/@alias_numbers'].get.summary)
             .toEqual('List alias numbers of a subscriber')
         expect(json.body.paths['/api/fileshare'].post.summary).toEqual('Upload a file')
+        // runtime lazy fields: one operation for every attribute of the preferences of an owner
+        const attributePaths = Object.keys(json.body.paths).filter(path => path.startsWith('/api/domains/{domainId}/preferences/@'))
+        expect(attributePaths).toEqual(['/api/domains/{domainId}/preferences/@{attribute}'])
+        expect(json.body.paths[attributePaths[0]].get.summary).toEqual('Get an attribute of the preferences of a domain')
+        expect(json.body.paths['/api/preferences-meta/{id}/@enum_values'].get.summary).toEqual('List enum values of a preference')
     })
 
     it('documents boolean query parameters with true and false only', async () => {

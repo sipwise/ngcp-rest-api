@@ -13,7 +13,7 @@ Il documento OpenAPI stesso è disponibile in `<base URL>/swagger.json` e `<base
 
 ### Richieste
 
-Inviare `Accept: application/json` con ogni richiesta. In sua assenza, le risposte usano HAL+JSON (`_links`, `_embedded`), che è il formato predefinito. I corpi delle richieste sono in JSON (`Content-Type: application/json`), tranne che per PATCH, che accetta un documento JSON Patch (`application/json-patch+json`).
+Inviare `Accept: application/json` con ogni richiesta. In sua assenza, le risposte usano HAL+JSON (`_links`, `_embedded`), che è il formato predefinito. I corpi delle richieste sono in JSON (`Content-Type: application/json`), tranne che per PATCH, che accetta un documento [JSON Patch](#concepts-json-patch) (`application/json-patch+json`).
 
 Alcune collezioni, come le rubriche, possono essere scambiate anche come file CSV. Per richiedere il formato CSV, usare `Accept: text/csv`:
 
@@ -150,7 +150,7 @@ I campi lista di un elemento possono contenere molte voci, ad esempio gli `alias
 }
 ```
 
-Il link punta al campo come collezione: il percorso dell'elemento, `/@` e il nome del campo. Il prefisso `/@` è riservato a queste collezioni, nessun altro percorso lo usa. Si legge solo con GET e supporta paginazione, ordinamento e filtri come ogni altra collezione, con i filtri indicati nella sua operazione. Le voci che sono valori semplici, come gli id in `pbx_group_ids`, vi vengono restituite come `{"value": 12}` e si filtrano e ordinano per `value`. Queste collezioni esistono solo per singolo elemento, non esiste `/subscribers/@alias_numbers`.
+Il link punta al campo come collezione: il percorso dell'elemento, `/@` e il nome del campo. I campi che non vengono mai restituiti come dati, i blob delle preferenze, sono invece un riferimento di un tipo proprio, `{"type": "blob", "url", "content_type", "size"}` (vedete [Preferenze](#concepts-preferences)): `type` distingue una collezione (`link`) da un contenuto memorizzato (`blob`). Il prefisso `/@` è riservato a queste collezioni, nessun altro percorso lo usa. Si legge solo con GET e supporta paginazione, ordinamento e filtri come ogni altra collezione, con i filtri indicati nella sua operazione. Le voci che sono valori semplici, come gli id in `pbx_group_ids`, vi vengono restituite come `{"value": 12}` e si filtrano e ordinano per `value`. Queste collezioni esistono solo per singolo elemento, non esiste `/subscribers/@alias_numbers`.
 
 ```http
 GET /api/v2/subscribers/5/@alias_numbers?order_by=sn&rows=100&page=2
@@ -176,6 +176,146 @@ Le scritture con `Prefer: return=representation` restituiscono i loro elementi c
 
 `expand` di un campo differito lo include, con gli stessi limiti. `expand=all` salta i campi differiti non inclusi, che mantengono il loro link. `all` e `auto` valgono anche per gli elementi espansi, ad esempio `expand=customer_id&inline=auto` restituisce i `billing_profiles` del cliente come dati. In una collezione `@<field>`, `inline` ed `expand` si riferiscono ai campi delle sue voci; le collezioni di valori semplici non accettano `expand` (400).
 
+### Preferenze
+
+Abbonati, clienti, domini, rivenditori e server di peering hanno preferenze, le impostazioni che la piattaforma applica alle loro chiamate, ad esempio `nat_sipping`, `concurrent_max` o `allowed_clis`. Le preferenze di ciascuno di essi sono una risorsa senza id proprio in `/<owner>/{id}/preferences`, ad esempio `/subscribers/5/preferences`.
+
+#### Valori
+
+```json
+{
+  "subscriber_id": 5,
+  "display_name": "Alice",
+  "nat_sipping": "yes",
+  "concurrent_max": 3,
+  "ignore_allowed_ips": false,
+  "ncos": 12,
+  "allowed_clis": {"type": "link", "url": "/api/v2/subscribers/5/preferences/@allowed_clis", "total_count": 2},
+  "block_in_list": {"type": "link", "url": "/api/v2/subscribers/5/preferences/@block_in_list", "total_count": 0},
+  "emergency_location_object": {"type": "blob", "url": "/api/v2/subscribers/5/preferences/@emergency_location_object", "content_type": "application/pidf+xml", "size": 412}
+}
+```
+
+L'id del proprietario (`subscriber_id`, `customer_id`, `domain_id`, `reseller_id` o `server_id`) identifica il proprietario. Le altre chiavi sono i nomi delle preferenze, come li elenca il catalogo (vedete «Catalogo»). Un valore ha una di tre forme, in base a `multi_value` e `data_type` della preferenza:
+
+| Forma | Preferenze | Esempio |
+| --- | --- | --- |
+| valore singolo | `multi_value` false | `"nat_sipping": "yes"` |
+| link a una lista (`"type": "link"`) | `multi_value` true | `"allowed_clis": {"type": "link", "url": ".../@allowed_clis", "total_count": 2}` |
+| riferimento a un blob (`"type": "blob"`) | `data_type` `blob` | `"emergency_location_object": {"type": "blob", "url": ".../@emergency_location_object", "content_type": "application/pidf+xml", "size": 412}` |
+
+I valori singoli hanno il tipo del `data_type` della preferenza: `boolean` è true o false, `int` un numero, `string` ed `enum` una stringa, `enum` uno degli `enum_values` del catalogo. Le preferenze che fanno riferimento ad altre risorse, come `ncos` o `rewrite_rule_set`, contengono l'id della risorsa.
+
+Una preferenza non impostata non compare. Si applica allora il livello successivo: per un abbonato il valore del suo profilo abbonato, poi quello del suo dominio (vedete «Preferenze effettive»), e se nessun livello la imposta, il `default_value` del catalogo.
+
+#### Liste
+
+Le liste sono campi differiti (vedete «Campi differiti»): sempre presenti, come link con il numero di voci (`total_count` 0 se vuota), oppure con `inline` come array di stringhe. L'url del link restituisce la lista come collezione di voci `{"value": "..."}`, filtrata e ordinata per `value`:
+
+```http
+GET /api/v2/subscribers/5/preferences?inline=allowed_clis
+GET /api/v2/subscribers/5/preferences?inline=all
+GET /api/v2/subscribers/5/preferences/@allowed_clis?value=43*&order_by=value
+```
+
+#### Blob
+
+I blob contengono un documento di qualsiasi tipo di contenuto, come l'`emergency_location_object` di un abbonato o l'`emergency_provider_info` di un dominio. Un blob impostato è un riferimento con il suo tipo di contenuto e la sua dimensione in byte, un blob non impostato non compare. I blob non vengono mai restituiti come dati: `inline=all` li lascia come riferimenti, e un blob indicato in `inline` restituisce 422.
+
+```json
+"emergency_location_object": {
+  "type": "blob",
+  "url": "/api/v2/subscribers/5/preferences/@emergency_location_object",
+  "content_type": "application/pidf+xml",
+  "size": 412
+}
+```
+
+L'`url` restituisce il blob. Con `Accept: application/json` è JSON, con il contenuto codificato in base64 in `data`:
+
+```shell
+curl -u 'administrator:secret' -H 'Accept: application/json' \
+  https://ngcp.example.com:1443/api/v2/subscribers/5/preferences/@emergency_location_object
+```
+
+```json
+{"content_type": "application/pidf+xml", "size": 412, "data": "PD94bWwgdmVyc2lvbj0iMS4wIj8+..."}
+```
+
+Con `Accept` uguale al suo tipo di contenuto o ad `application/octet-stream`, restituisce i byte memorizzati così come sono, con il tipo di contenuto memorizzato:
+
+```shell
+curl -u 'administrator:secret' -H 'Accept: application/octet-stream' -o location.xml \
+  https://ngcp.example.com:1443/api/v2/subscribers/5/preferences/@emergency_location_object
+```
+
+Un blob si scrive come `{"content_type", "data"}`, con il contenuto codificato in base64 in `data` e un tipo di contenuto da 1 a 128 caratteri, con PUT oppure con `add` o `replace` di PATCH. `remove` di PATCH lo cancella, come anche PUT senza di esso e `null`:
+
+```shell
+curl -u 'administrator:secret' -X PATCH -H 'Accept: application/json' \
+  -H 'Content-Type: application/json-patch+json' \
+  -d '[{"op": "add", "path": "/emergency_location_object", "value": {"content_type": "application/pidf+xml", "data": "'"$(base64 -w0 location.xml)"'"}}]' \
+  https://ngcp.example.com:1443/api/v2/subscribers/5/preferences
+```
+
+```json
+[{"op": "remove", "path": "/emergency_location_object"}]
+```
+
+#### Tutti i proprietari
+
+`/<owner>/preferences`, ad esempio `/domains/preferences`, elenca le preferenze di tutti i proprietari che potete leggere, ogni voce con un link alle preferenze del suo proprietario. Filtra per id del proprietario, per i suoi genitori come `reseller_id` e per i campi del proprietario, ad esempio `domain_id.domain=*.example.org`.
+
+`attribute=<name>` restituisce i proprietari che hanno la preferenza impostata direttamente. I valori ereditati non contano. `value` lo restringe ai proprietari con uno dei valori indicati: i booleani si indicano come true o false, i riferimenti con l'id e `allowed_ips` con l'indirizzo o la rete. `value` senza `attribute` restituisce 400. Non esistono `/<owner>/preferences/{id}`, POST e DELETE.
+
+```http
+GET /api/v2/domains/preferences?attribute=allowed_ips&value=10.0.0.*
+GET /api/v2/subscribers/preferences?customer_id=3&attribute=ncos
+```
+
+#### Modificare le preferenze
+
+PUT sostituisce le preferenze: una preferenza omessa viene rimossa, e si applica di nuovo il livello successivo. Un link o un riferimento a un blob, come GET li restituisce, lascia invariati la lista o il blob, così le preferenze possono essere rinviate così come sono state lette. Le preferenze `read_only` possono solo essere omesse o inviate con il loro valore attuale. `null` rimuove un valore singolo o un blob, una lista si svuota con `[]`. Preferenze sconosciute, preferenze di un altro livello e valori del tipo sbagliato restituiscono 422, con un errore per ogni problema. `PUT` e `PATCH` su `/<owner>/preferences` modificano le preferenze di più proprietari in una volta, per id del proprietario.
+
+PATCH lavora sulle preferenze così come GET le restituisce con tutte le liste incluse: le liste sono array di stringhe, i blob `{"content_type", "size"}`. Le operazioni sono descritte in [JSON Patch](#concepts-json-patch), con queste differenze:
+
+- Una preferenza non impostata non fa parte delle preferenze. `add` e `replace` la impostano, `remove` non cambia nulla, mentre `test`, e `copy` o `move` da essa restituiscono 409.
+- `remove` di una preferenza rimuove tutti i suoi valori: una lista viene svuotata, un blob cancellato, e si applica di nuovo il livello successivo.
+- `remove` con un `value`, un valore o un array di valori, rimuove queste voci da una lista ovunque si trovino, oppure un valore singolo se è uguale. Un valore non presente restituisce 409 (`PREFERENCE_VALUE_NOT_FOUND`) e non viene rimosso nulla. `value` su `remove` di un percorso sotto la preferenza, come `/allowed_clis/0`, restituisce 400.
+- L'id del proprietario si può inviare solo con il suo valore, un altro restituisce 422 (`PREFERENCE_OWNER_ID_MISMATCH`).
+- Una lista non accetta voci duplicate (422 `PREFERENCE_VALUE_DUPLICATE`).
+
+```http
+PATCH /api/v2/subscribers/5/preferences
+Content-Type: application/json-patch+json
+
+[
+  {"op": "add", "path": "/allowed_clis/-", "value": "4311*"},
+  {"op": "remove", "path": "/block_in_list", "value": ["4312345", "4398*"]},
+  {"op": "replace", "path": "/nat_sipping", "value": "yes"},
+  {"op": "remove", "path": "/concurrent_max"}
+]
+```
+
+#### Catalogo
+
+Il catalogo `/preferences-meta` descrive ogni preferenza: i livelli su cui può essere impostata (`levels`), se contiene una lista (`multi_value`), il suo `data_type` (`boolean`, `int`, `string`, `enum` o `blob`), se è `read_only`, il suo `default_value` e, per le preferenze `enum`, i valori ammessi in `enum_values`, che le altre preferenze non hanno. `level=<level>`, ad esempio `/preferences-meta?level=domain`, elenca le preferenze di un livello, e i loro `enum_values` sono allora solo i valori ammessi su di esso.
+
+I livelli sono dieci: `subscriber`, `subscriber_profile`, `customer`, `customer_location`, `domain`, `reseller`, `peering_server`, `pbx_device_model`, `pbx_device_profile` e `pbx_field_device`. Solo `subscriber`, `customer`, `domain`, `reseller` e `peering_server` hanno per ora route delle preferenze in v2. Le preferenze degli altri livelli sono elencate nel catalogo, ma non si possono ancora leggere né modificare.
+
+`default_value` è il valore di una preferenza quando nessun livello da cui il proprietario eredita la imposta, così come lo applica l'elaborazione delle chiamate della piattaforma: `false` per i booleani, il valore della piattaforma per le preferenze che ne hanno uno, come `sst_enable` o `sst_expires` (in parte dalla configurazione della piattaforma), e `null` per tutte le altre, che allora non hanno alcun valore, ad esempio `concurrent_max` senza limite. Non è un valore da inviare: impostarlo lo rende il valore proprio del proprietario, che non segue più il livello successivo. `is_default` di una voce di `enum_values` è un'altra cosa: il valore che la piattaforma memorizza per un proprietario quando viene creato. I due possono differire: i nuovi proprietari ricevono `sst_enable` `no`, mentre il suo `default_value` è `yes`.
+
+```http
+GET /api/v2/preferences-meta?attribute=sst_enable&inline=enum_values
+GET /api/v2/preferences-meta?level=domain&data_type=enum
+```
+
+I ruoli amministratore vedono inoltre `expose_to_customer` e `expose_to_subscriber`, cioè se la preferenza può essere vista dagli utenti cliente e abbonato. I ruoli abbonato vedono solo le preferenze esposte per loro, nel catalogo e nelle preferenze dei proprietari.
+
+#### Preferenze effettive
+
+`/subscribers/{id}/effective-preferences` restituisce i valori che valgono per un abbonato: per ogni preferenza il suo valore, altrimenti quello del suo profilo abbonato, altrimenti quello del suo dominio. Le liste rimandano alle voci del livello che si applica, i blob sono quelli dell'abbonato stesso. Le preferenze che nessun livello imposta non compaiono, si applica il loro `default_value`. È di sola lettura.
+
 ### Creazione e modifica dei dati
 
 Ogni metodo opera su un singolo elemento oppure, sul percorso della collezione, su più elementi con un'unica richiesta:
@@ -187,7 +327,7 @@ Ogni metodo opera su un singolo elemento oppure, sul percorso della collezione, 
 | PATCH | `/resource/{id}` con operazioni JSON Patch | `/resource` con operazioni indicizzate per id | 204 |
 | DELETE | `/resource/{id}` | `/resource` con un array di id | 204 |
 
-PUT sostituisce l'elemento, quindi i campi omessi vengono reimpostati. PATCH ([RFC 6902](https://www.rfc-editor.org/rfc/rfc6902)) modifica solo i campi indicati.
+PUT sostituisce l'elemento, quindi i campi omessi vengono reimpostati. PATCH modifica solo i campi indicati, con le operazioni descritte in [JSON Patch](#concepts-json-patch).
 
 #### Singoli elementi
 
@@ -261,6 +401,281 @@ Content-Type: application/json
 ```
 
 Una POST in blocco senza `Prefer` restituisce 204, quindi richiedere `return=id` o `return=representation` per ottenere i nuovi id.
+
+### JSON Patch
+
+Il corpo di una PATCH è un documento JSON Patch ([RFC 6902](https://www.rfc-editor.org/rfc/rfc6902)), inviato con `Content-Type: application/json-patch+json`: un array di operazioni. Vengono applicate in ordine all'elemento così come GET lo restituisce, con i suoi campi differiti come dati, ogni operazione al risultato della precedente. Poi i campi modificati vengono validati come per una PUT. L'elemento viene modificato solo se ogni operazione riesce e il risultato è valido. Se una di esse fallisce, non viene modificato nulla. Una singola operazione si può inviare anche senza l'array.
+
+| Operazione | Membri | Su un campo | Su una voce di un array |
+| --- | --- | --- | --- |
+| `add` | `path`, `value` | Imposta il campo. Un campo impostato riceve il nuovo valore | Inserisce il valore all'indice, le voci successive scalano indietro. `-` lo aggiunge in fondo |
+| `remove` | `path` | Rimuove il valore del campo | Rimuove la voce, le voci successive scalano in avanti |
+| `replace` | `path`, `value` | Sostituisce il valore. Un campo non impostato viene impostato | Sostituisce la voce. La voce deve esistere |
+| `move` | `from`, `path` | Sposta il valore da `from` a `path`: `remove` in `from`, poi `add` in `path` | Lo stesso con le voci, anche in un altro array |
+| `copy` | `from`, `path` | Copia il valore da `from` a `path` come `add` | Lo stesso con le voci, anche in un altro array |
+| `test` | `path`, `value` | Verifica che il valore sia uguale a `value`, altrimenti la richiesta restituisce 409 | Lo stesso per una voce |
+
+`add` e `replace` differiscono solo sugli array: `add` inserisce una voce, `replace` ne sovrascrive una. Su un campo, entrambi impostano il valore, che il campo sia impostato o no.
+
+#### Percorsi
+
+`path` e `from` sono JSON Pointer ([RFC 6901](https://www.rfc-editor.org/rfc/rfc6901)), i nomi dei campi e gli indici delle voci, ciascuno dopo una `/`:
+
+| Percorso | Punta a |
+| --- | --- |
+| `/firstname` | il campo `firstname` |
+| `/primary_number/sn` | il membro `sn` dell'oggetto `primary_number` |
+| `/allowed_clis` | l'intero array `allowed_clis` |
+| `/allowed_clis/0` | la prima voce di `allowed_clis` |
+| `/allowed_clis/-` | la posizione dopo l'ultima voce, solo con `add` |
+| `/alias_numbers/0/sn` | il membro `sn` della prima voce di `alias_numbers` |
+| `/a~1b` | un campo di nome `a/b`: `~1` sta per `/`, `~0` per `~` |
+
+Gli indici degli array partono da 0 e si scrivono senza zeri iniziali. `add` accetta da 0 fino alla lunghezza dell'array, e la lunghezza aggiunge in coda come `-`. Le altre operazioni accettano da 0 fino alla lunghezza meno uno. Un indice fuori da questi limiti, `-` con un'operazione diversa da `add` e un percorso sotto un campo che non esiste (`/company/name` quando `company` non è un oggetto) restituiscono 409, come anche un `from` che non esiste.
+
+I membri che la RFC 6902 non definisce per un'operazione vengono rifiutati con 400 (`JSON_PATCH_MEMBER_UNKNOWN`), non ignorati come prevede la RFC 6902. Un client che invia `value` con `remove`, oppure `mode` come lo accettava l'API v1, si aspetta una modifica diversa da quella che l'operazione esegue, e riceve un errore al posto di quella modifica. L'unico membro aggiuntivo è `value` su `remove` nelle preferenze (vedete «Preferenze»).
+
+#### Campi
+
+Gli esempi modificano il contatto del cliente 7 con `PATCH /api/v2/customercontacts/7`. Sono mostrate solo le operazioni. Un campo non impostato fa parte dell'elemento con il valore `null`, così come GET lo restituisce: `test` con `null` verifica che non sia impostato, e `copy` da esso copia `null`. Le preferenze sono diverse: una preferenza non impostata non ne fa parte (vedete «Preferenze»).
+
+`replace` e `add` impostano un campo, che sia impostato o no:
+
+```json
+[
+  {"op": "replace", "path": "/firstname", "value": "Alice"},
+  {"op": "add", "path": "/company", "value": "Example Ltd"}
+]
+```
+
+I valori hanno il tipo del campo: le stringhe tra virgolette, i numeri senza, i booleani come `true` o `false` (non `1` o `0`). Un valore di un altro tipo restituisce 422:
+
+```json
+[{"op": "replace", "path": "/newsletter", "value": false}]
+```
+
+`remove` rimuove il valore di un campo, `null` con `replace` o `add` fa lo stesso. Rimuovere un campo non impostato non cambia nulla. Un campo obbligatorio non può essere né rimosso né impostato a `null`, entrambi restituiscono 422:
+
+```json
+[
+  {"op": "remove", "path": "/company"},
+  {"op": "replace", "path": "/faxnumber", "value": null}
+]
+```
+
+`move` e `copy` prendono il valore di un altro campo. `move` lo rimuove da lì:
+
+```json
+[
+  {"op": "move", "from": "/phonenumber", "path": "/mobilenumber"},
+  {"op": "copy", "from": "/mobilenumber", "path": "/faxnumber"}
+]
+```
+
+I campi che l'elemento non ha e i campi di sola lettura, come `id` o `create_timestamp`, restituiscono 422 con qualsiasi operazione che li modifica:
+
+```json
+{"pointer": "/nickname", "code": "whitelistValidation", "message": "property nickname should not exist"}
+```
+
+#### Oggetti
+
+Un oggetto viene sostituito per intero, oppure membro per membro con un percorso più lungo. Gli esempi modificano l'abbonato 5 con `PATCH /api/v2/subscribers/5`:
+
+```json
+[{"op": "replace", "path": "/primary_number", "value": {"cc": 43, "ac": "1", "sn": "234567"}}]
+```
+
+```json
+[
+  {"op": "test", "path": "/primary_number/cc", "value": 43},
+  {"op": "replace", "path": "/primary_number/sn", "value": "234568"}
+]
+```
+
+I membri seguono le regole dei campi: `add` e `replace` impostano un membro, `remove` lo rimuove se l'oggetto resta valido, un membro sconosciuto restituisce 422 (puntatore `/primary_number/foo`). Il `primary_number` di un abbonato è obbligatorio, quindi rimuoverlo o rimuovere uno dei suoi membri obbligatori restituisce 422. Un percorso sotto un membro che non esiste, ad es. `/primary_number/foo/bar`, restituisce 409.
+
+#### Array
+
+Gli esempi modificano gli `allowed_clis` dell'abbonato 5 con `PATCH /api/v2/subscribers/5/preferences`, che all'inizio sono `["4310*", "4320*", "4330*"]`. Ogni esempio parte da queste voci.
+
+`-` aggiunge una voce in coda, un indice la inserisce in quella posizione e le voci successive scalano indietro:
+
+```json
+[{"op": "add", "path": "/allowed_clis/-", "value": "4340*"}]
+```
+
+`["4310*", "4320*", "4330*", "4340*"]`
+
+```json
+[{"op": "add", "path": "/allowed_clis/0", "value": "4300*"}]
+```
+
+`["4300*", "4310*", "4320*", "4330*"]`
+
+Più valori si aggiungono in coda con un `add` per valore. Vengono aggiunti nell'ordine delle operazioni, tutti o nessuno:
+
+```json
+[
+  {"op": "add", "path": "/allowed_clis/-", "value": "123"},
+  {"op": "add", "path": "/allowed_clis/-", "value": "456"}
+]
+```
+
+`["4310*", "4320*", "4330*", "123", "456"]`
+
+`remove` con un indice rimuove la voce in quella posizione, `replace` con un indice la sovrascrive. La voce deve esistere: `/allowed_clis/3` qui restituisce 409.
+
+```json
+[{"op": "remove", "path": "/allowed_clis/0"}]
+```
+
+`["4320*", "4330*"]`
+
+```json
+[{"op": "replace", "path": "/allowed_clis/1", "value": "4321*"}]
+```
+
+`["4310*", "4321*", "4330*"]`
+
+Per l'ultima voce non esiste un puntatore: rimuovetela con il suo indice e verificate prima il suo valore con `test`. Se nel frattempo la lista è cambiata, la richiesta restituisce 409 e non rimuove nulla:
+
+```json
+[
+  {"op": "test", "path": "/allowed_clis/2", "value": "4330*"},
+  {"op": "remove", "path": "/allowed_clis/2"}
+]
+```
+
+Nelle preferenze, `remove` con un `value` rimuove voci in base al loro valore, ovunque si trovino, e restituisce 409 se una di esse non è presente (`PREFERENCE_VALUE_NOT_FOUND`):
+
+```json
+[{"op": "remove", "path": "/allowed_clis", "value": ["4310*", "4330*"]}]
+```
+
+`["4320*"]`
+
+Senza indice, `replace` e `add` impostano l'intero array e `remove` lo rimuove. Un array vuoto lo svuota:
+
+```json
+[{"op": "replace", "path": "/allowed_clis", "value": ["4350*", "4360*"]}]
+```
+
+```json
+[{"op": "replace", "path": "/allowed_clis", "value": []}]
+```
+
+```json
+[{"op": "remove", "path": "/allowed_clis"}]
+```
+
+`[]` dopo ciascuno degli ultimi due. Per le preferenze, `remove` significa anche che si applica di nuovo il livello successivo (vedete «Preferenze»).
+
+`move` sposta una voce in un'altra posizione, anche in un altro array, `copy` la copia. Con percorsi senza indice, spostano o copiano l'intero array:
+
+```json
+[
+  {"op": "move", "from": "/allowed_clis/2", "path": "/allowed_clis/0"},
+  {"op": "copy", "from": "/allowed_clis/0", "path": "/block_out_list/-"}
+]
+```
+
+`allowed_clis` `["4330*", "4310*", "4320*"]`, a `block_out_list` viene aggiunto in coda `"4330*"`.
+
+```json
+[{"op": "copy", "from": "/allowed_clis", "path": "/block_in_list"}]
+```
+
+`test` confronta una voce, oppure l'intero array così come lo restituisce `inline`. Qui una nuova voce viene aggiunta solo se nel frattempo nessuno ha modificato la lista:
+
+```json
+[
+  {"op": "test", "path": "/allowed_clis", "value": ["4310*", "4320*", "4330*"]},
+  {"op": "add", "path": "/allowed_clis/-", "value": "4340*"}
+]
+```
+
+Gli array di oggetti funzionano allo stesso modo. Il percorso di una voce può proseguire fino ai suoi membri:
+
+```http
+PATCH /api/v2/subscribers/5
+Content-Type: application/json-patch+json
+
+[
+  {"op": "add", "path": "/alias_numbers/-", "value": {"cc": 43, "ac": "1", "sn": "234599"}},
+  {"op": "replace", "path": "/alias_numbers/0/sn", "value": "234598"}
+]
+```
+
+Alcuni array di oggetti si possono inviare solo per intero, come con PUT, ad es. i `billing_profiles` di un cliente. Qui la stessa patch imposta `billing_profile_definition` su `profiles`. I profili indicati sostituiscono quelli futuri e valgono dal loro `start`. Il profilo attuale resta:
+
+```http
+PATCH /api/v2/customers/3
+Content-Type: application/json-patch+json
+
+[
+  {"op": "add", "path": "/billing_profile_definition", "value": "profiles"},
+  {"op": "replace", "path": "/billing_profiles", "value": [
+    {"profile_id": 2, "start": "2027-12-01 00:00:00"},
+    {"profile_id": 3, "start": "2028-01-01 00:00:00"}
+  ]}
+]
+```
+
+#### Modifiche condizionali
+
+`test` rende condizionale una modifica. Se il cognome non è più Smith, la richiesta restituisce 409 e non modifica nulla:
+
+```http
+PATCH /api/v2/customercontacts/7
+Content-Type: application/json-patch+json
+
+[
+  {"op": "test", "path": "/lastname", "value": "Smith"},
+  {"op": "replace", "path": "/lastname", "value": "Jones"},
+  {"op": "add", "path": "/company", "value": "Example Ltd"},
+  {"op": "remove", "path": "/faxnumber"}
+]
+```
+
+`test` con `null` verifica che un campo non sia impostato. Ogni operazione vede il risultato di quelle precedenti, quindi un `test` dopo una modifica verifica il valore modificato.
+
+#### `mode` di API v1
+
+L'API v1 aggiungeva un intero array a una lista in una sola operazione con `mode`. In v2 questo restituisce 400 (`JSON_PATCH_MODE_UNSUPPORTED`):
+
+```json
+[{"op": "add", "path": "/allowed_clis", "value": ["123", "456"], "mode": "append"}]
+```
+
+La RFC 6902 non ha un'operazione che inserisca più voci in una volta, e v2 non ne aggiunge una: le librerie JSON Patch generiche dei client interpreterebbero diversamente un'operazione del genere. Un `add` con `-` per ogni valore fa lo stesso di `mode: append`:
+
+```json
+[
+  {"op": "add", "path": "/allowed_clis/-", "value": "123"},
+  {"op": "add", "path": "/allowed_clis/-", "value": "456"}
+]
+```
+
+Il risultato è lo stesso in ogni caso: le operazioni vengono applicate nel loro ordine, ciascuna al risultato della precedente, quindi `"123"` e `"456"` finiscono in fondo alla lista in questo ordine, dopo le voci che c'erano già. Vengono applicate in un'unica transazione: se una di esse fallisce, ad es. perché `"456"` è già nella lista, non ne viene aggiunta nessuna. Altre operazioni della stessa richiesta possono stare prima o dopo di esse. Per impostare invece l'intera lista in una volta, usate `replace` senza indice.
+
+#### Errori
+
+| Stato | Quando | Puntatore |
+| --- | --- | --- |
+| 400 | Il corpo non è un array di operazioni, un'operazione è sconosciuta (`op`), le manca un membro (`value`, `from`) o ne ha uno che la RFC 6902 non definisce per essa, come `mode` (`INVALID_JSON_PATCH`) | nella patch: `/0/op`, `/0/value`, `/0/mode` |
+| 409 | Un `test` è fallito, un `path` o `from` non esiste, un indice è fuori dai limiti (`JSON_PATCH_CONFLICT`), un valore da rimuovere non è presente (`PREFERENCE_VALUE_NOT_FOUND`) | nella patch: `/1/value`, `/0/path`, `/1/from`, `/0/value/1` |
+| 422 | L'elemento modificato non è valido: un valore del tipo sbagliato, un campo sconosciuto o di sola lettura, un campo obbligatorio rimosso (`VALIDATION_FAILED`, oppure un codice della risorsa come `PREFERENCE_VALUE_INVALID`) | al campo dell'elemento: `/newsletter`, `/primary_number/cc`, `/allowed_clis/3` |
+
+I puntatori degli errori 400 e 409 puntano nel documento di patch, `/1/value` è il `value` della seconda operazione. Quelli degli errori 422 puntano al campo dell'elemento. In una PATCH in blocco iniziano con l'id: `/7/1/value`, `/7/newsletter`.
+
+```json
+{
+  "statusCode": 409,
+  "errorCode": "JSON_PATCH_CONFLICT",
+  "errors": [{"pointer": "/0/value", "code": "TEST_OPERATION_FAILED", "message": "test operation failed"}]
+}
+```
 
 ### Limiti delle richieste
 

@@ -1,18 +1,25 @@
-import {NotFoundException} from '@nestjs/common'
+import {HttpStatus, NotFoundException} from '@nestjs/common'
 import {Request} from 'express'
 
 import {
     InlineRequest,
     applyLazyFields,
+    applyRuntimeLazyFields,
+    checkRuntimeInline,
     childInlineRequest,
     inlineRequest,
+    lazyArray,
+    lazyObject,
     mergeLazyFields,
+    placeholderCount,
+    placeholderReference,
     readLazyField,
     setInlineRequest,
 } from './lazy-field.helper'
 
 import {AppService} from '~/app.service'
-import {LazyCounts, LazyFieldSource, LazyFieldSources} from '~/interfaces/lazy-field-source.interface'
+import {ApiErrorException} from '~/helpers/errors.helper'
+import {LazyCounts, LazyFieldSource, LazyFieldSources, RuntimeLazyItem} from '~/interfaces/lazy-field-source.interface'
 import {ServiceRequest} from '~/interfaces/service-request.interface'
 
 interface Owner {
@@ -48,8 +55,8 @@ function source(property: 'entries' | 'tags', calls: string[]): LazyFieldSource 
     }
 }
 
-function sr(method: string, inline?: Partial<InlineRequest>): ServiceRequest {
-    const req = {method} as Request
+function sr(method: string, inline?: Partial<InlineRequest>, query: Record<string, string> = {}): ServiceRequest {
+    const req = {method, query} as Request
     if (inline)
         setInlineRequest(req, {all: false, auto: false, fields: new Set(), budget: {used: 0}, expand: new Map(), ...inline})
     return {req, query: {}, params: {}, user: {}, headers: [undefined], returnContent: false}
@@ -184,6 +191,74 @@ describe('lazy field sources', () => {
         it('does nothing without items', async () => {
             await applyLazyFields([], sources, sr('GET', {}))
             expect(calls).toEqual([])
+        })
+    })
+
+    describe('applyRuntimeLazyFields', () => {
+        const runtimeItems = (): RuntimeLazyItem[] => [{id: 1}, {id: 2}, {id: 3}]
+
+        it('counts every source once and keeps the loaded items in lazyData', async () => {
+            const items = runtimeItems()
+            await applyRuntimeLazyFields(items, sources, sr('GET', {fields: new Set(['tags'])}))
+            expect(calls).toEqual(['count entries 1,2,3', 'count tags 1,2,3', 'load tags 1,2,3'])
+            expect(items).toEqual([
+                {id: 1, lazyCounts: {entries: 2, tags: 1}, lazyData: {entries: undefined, tags: ['x']}},
+                {id: 2, lazyCounts: {entries: 3, tags: 0}, lazyData: {entries: undefined, tags: []}},
+                {id: 3, lazyCounts: {entries: 1, tags: 2}, lazyData: {entries: undefined, tags: ['y', 'z']}},
+            ])
+        })
+
+        it('loads only the items within the limits', async () => {
+            AppService.config.performance = {lazy_load: {inline_max_items: 3, inline_max_hard_limit: 6}}
+            const items = runtimeItems()
+            await applyRuntimeLazyFields(items, sources, sr('GET', {auto: true}))
+            expect(items.map(item => item.lazyData)).toEqual([
+                {entries: ['a', 'b'], tags: ['x']},
+                {entries: ['c', 'd', 'e'], tags: []},
+                {entries: undefined, tags: undefined},
+            ])
+
+            const all = sr('GET', {all: true})
+            await applyRuntimeLazyFields(runtimeItems(), sources, all)
+            expect(inlineRequest(all.req).budget).toEqual({used: 0, exceeded: 9})
+        })
+
+        it('loads everything without a request', async () => {
+            const items = runtimeItems()
+            await applyRuntimeLazyFields(items, sources)
+            expect(items[0].lazyData).toEqual({entries: ['a', 'b'], tags: ['x']})
+        })
+    })
+
+    describe('lazyObject', () => {
+        it('carries the reference of a lazy object field and no count', () => {
+            const reference = {type: 'blob', members: {content_type: 'text/plain', size: 3}}
+            expect(placeholderReference(lazyObject(reference))).toEqual(reference)
+            expect(placeholderCount(lazyObject(reference))).toBeUndefined()
+            expect(placeholderReference(lazyArray(undefined, 2))).toBeUndefined()
+        })
+    })
+
+    describe('checkRuntimeInline', () => {
+        it('rejects named fields that are not among the given ones with 422, one entry each', () => {
+            const request = sr('GET', {fields: new Set(['entries', 'nope', 'blob'])})
+            let error: ApiErrorException
+            try {
+                checkRuntimeInline(request.req, ['entries', 'tags'])
+            } catch (err) {
+                error = err as ApiErrorException
+            }
+            expect(error.getStatus()).toBe(HttpStatus.UNPROCESSABLE_ENTITY)
+            expect(error.errorList).toEqual([
+                {parameter: 'inline', code: 'INLINE_NOT_POSSIBLE', message: 'Field nope cannot be inlined'},
+                {parameter: 'inline', code: 'INLINE_NOT_POSSIBLE', message: 'Field blob cannot be inlined'},
+            ])
+        })
+
+        it('passes known fields, and everything with allow_unknown_params', () => {
+            expect(() => checkRuntimeInline(sr('GET', {fields: new Set(['tags'])}).req, ['entries', 'tags'])).not.toThrow()
+            const unknown = sr('GET', {fields: new Set(['nope'])}, {allow_unknown_params: 'true'})
+            expect(() => checkRuntimeInline(unknown.req, ['entries'])).not.toThrow()
         })
     })
 

@@ -322,6 +322,23 @@ export const swaggerGuideJs = `
                 }
                 panel.prepend(links)
             }
+            // links to sections (#concepts-json-patch) stay on the page: swagger ui opens every link in a new tab
+            for (const link of panel.querySelectorAll('a[href^="#"]')) {
+                link.removeAttribute('target')
+                link.addEventListener('click', event => {
+                    // swagger ui would scroll to the heading as well, without the sticky header
+                    event.preventDefault()
+                    event.stopPropagation()
+                    window.history.pushState(null, '', link.getAttribute('href'))
+                    const section = sectionFromHash()
+                    // in the open tab like the section buttons; switching the tab while scrolling smoothly
+                    // would end the scroll off target
+                    if (section && !section.parentElement.hidden)
+                        section.scrollIntoView({behavior: 'smooth', block: 'start'})
+                    else
+                        showHash('instant')
+                })
+            }
             panels.append(panel)
             addTab(panel.dataset.tab, label)
         }

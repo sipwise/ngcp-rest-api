@@ -33,3 +33,10 @@ export interface LazyFieldSource<T = unknown> {
  * Sources of the lazy fields by response field name
  */
 export type LazyFieldSources = Record<string, LazyFieldSource>
+
+/**
+ * Internal entity with runtime lazy fields: the loaded items by source property instead of entity properties
+ */
+export interface RuntimeLazyItem extends LazyItem {
+    lazyData?: Record<string, unknown[]>
+}

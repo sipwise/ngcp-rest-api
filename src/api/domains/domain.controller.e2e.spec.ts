@@ -37,6 +37,8 @@ describe('Domain', () => {
     let otherResellerId: number
     let aliasDomainId: number
     let aliasSubscriberId: number
+    let ipDomainId: number
+    const ipGroupId = Number(`9${process.env.JEST_WORKER_ID}${String(Date.now()).slice(-7)}`)
 
     const insertAdmin = async (login: string, role: RbacRole, resellerId: number): Promise<void> => {
         await db.billing.Admin.delete({login: login})
@@ -398,6 +400,34 @@ describe('Domain', () => {
                 expect(await readKamailioAliases()).toHaveLength(0)
             })
         })
+
+        describe('DELETE with allowed IPs', () => {
+            const ipDomain = `ips.${domainSuffix}`
+
+            it('create a domain with allowed_ips', async () => {
+                const response = await request(app.getHttpServer())
+                    .post('/api/domains')
+                    .set(...authHeader)
+                    .set('Accept', 'application/json')
+                    .set('Content-Type', 'application/json')
+                    .send({domain: ipDomain, reseller_id: 1})
+                expect(response.status).toEqual(201)
+                ipDomainId = +response.body.data[0].id
+                const provisioningDomain = await db.provisioning.VoipDomain.findOneByOrFail({domain: ipDomain})
+                const groupAttribute = await db.provisioning.VoipPreference.findOneByOrFail({attribute: 'allowed_ips_grp'})
+                await db.provisioning.VoipDomPreference.insert({domain_id: provisioningDomain.id, attribute_id: groupAttribute.id, value: `${ipGroupId}`})
+                await db.provisioning.VoipAllowedIpGroup.insert([{group_id: ipGroupId, ipnet: '10.0.0.0/8'}, {group_id: ipGroupId, ipnet: '::1'}])
+            })
+
+            it('delete the IP group entries of the domain', async () => {
+                const response = await request(app.getHttpServer())
+                    .delete(`/api/domains/${ipDomainId}`)
+                    .set(...authHeader)
+                    .set('Accept', 'application/json')
+                expect(response.status).toEqual(204)
+                expect(await db.provisioning.VoipAllowedIpGroup.countBy({group_id: ipGroupId})).toEqual(0)
+            })
+        })
     })
 
     describe('Domain DELETE', () => {
@@ -430,8 +460,18 @@ describe('Domain', () => {
             if (aliasSubscriberId)
                 await db.provisioning.VoipSubscriber.delete(aliasSubscriberId)
         })
+        it('delete allowed IPs fixtures', async () => {
+            if (ipDomainId && await db.billing.Domain.findOneBy({id: ipDomainId})) {
+                const response = await request(app.getHttpServer())
+                    .delete(`/api/domains/${ipDomainId}`)
+                    .set(...authHeader)
+                    .set('Accept', 'application/json')
+                expect(response.status).toEqual(204)
+            }
+            await db.provisioning.VoipAllowedIpGroup.delete({group_id: ipGroupId})
+        })
         it('delete created journals', async () => {
-            const domainIds = aliasDomainId ? [...createdIds, aliasDomainId] : createdIds
+            const domainIds = [...createdIds, aliasDomainId, ipDomainId].filter(id => id)
             if (domainIds.length)
                 await db.billing.Journal.delete({
                     resource_name: 'domains',

@@ -169,6 +169,7 @@ module.exports =
           'cache-manager',
           'cardinal',
           'class-transformer/storage',
+          'expo-sqlite',
           'fsevents',
           'graphql',
           'handlebars',

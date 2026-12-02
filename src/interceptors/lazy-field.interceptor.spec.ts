@@ -10,10 +10,20 @@ import {LazyFieldInterceptor, parseInline} from './lazy-field.interceptor'
 import {AppService} from '~/app.service'
 import {expandConfig} from '~/config/expand.config'
 import {Expand, NoExpand} from '~/decorators/expand.decorator'
-import {Lazy, NotLazy, lazyFields} from '~/decorators/lazy.decorator'
+import {Lazy, NotLazy, RuntimeLazyFields, lazyFields, setRuntimeLazyFields} from '~/decorators/lazy.decorator'
 import {ResponseModel} from '~/decorators/response-model.decorator'
+import {SingletonResource, singletonUrl} from '~/decorators/singleton-resource.decorator'
 import {ApiErrorException} from '~/helpers/errors.helper'
-import {NO_INLINE, inlineRequest, isInlined, lazyArray, lazyFieldRequest, memoryFieldSource, setInlineRequest} from '~/helpers/lazy-field.helper'
+import {
+    NO_INLINE,
+    inlineRequest,
+    isInlined,
+    lazyArray,
+    lazyFieldRequest,
+    lazyObject,
+    memoryFieldSource,
+    setInlineRequest,
+} from '~/helpers/lazy-field.helper'
 import {LazyFieldSources} from '~/interfaces/lazy-field-source.interface'
 import {LicenseService} from '~/license/license.service'
 
@@ -73,6 +83,24 @@ class ThingDto {
 class PlainDto {
     @ApiProperty()
         id: number
+}
+
+// a singleton resource with runtime lazy fields: lists `a` and `b`, the blob `c`
+@RuntimeLazyFields({key: 'attribute', fields: 'the attributes of the preferences'})
+@SingletonResource('domain_id')
+class PreferencesDto {
+    @ApiProperty()
+        domain_id: number
+
+    constructor(domainId: number, values: Record<string, unknown>) {
+        this.domain_id = domainId
+        Object.assign(this, values)
+        setRuntimeLazyFields(this, [
+            {field: 'a', isArray: true, inlinable: true},
+            {field: 'b', isArray: true, inlinable: true},
+            {field: 'c', isArray: false, inlinable: false},
+        ])
+    }
 }
 
 // the lazy field sources of a service; the interceptor only checks that they exist
@@ -157,6 +185,27 @@ class ThingController {
     }
 }
 Reflect.defineMetadata('validAccepts', ['application/json', 'text/csv'], ThingController.prototype.readCsv)
+
+// the service builds the sources of the runtime lazy fields per request, nothing to inject
+@Controller('domains')
+class PreferencesController {
+    @Get('preferences')
+    @ResponseModel(PreferencesDto)
+    readAll(): void {
+        return
+    }
+
+    @Get(':domainId/preferences')
+    @ApiOkResponse({type: PreferencesDto})
+    read(): void {
+        return
+    }
+
+    @Get(':domainId/preferences/@:field')
+    readField(): void {
+        return
+    }
+}
 
 @NoExpand()
 @Controller('auth')
@@ -281,17 +330,17 @@ describe('LazyFieldInterceptor', () => {
     })
 
     beforeEach(() => {
-        interceptor = lazyInterceptor([ThingController, OwnerController, AuthController])
+        interceptor = lazyInterceptor([ThingController, OwnerController, AuthController, PreferencesController])
         ownerReads.length = 0
     })
 
     describe('detection', () => {
         it('takes array fields and @Lazy() fields, not @NotLazy() ones', () => {
             expect(lazyFields(ThingDto)).toEqual([
-                {field: 'entries', isArray: true, itemClass: EntryDto},
-                {field: 'tags', isArray: true, itemClass: undefined},
-                {field: 'owner_ids', isArray: true, itemClass: undefined},
-                {field: 'best', isArray: false, itemClass: EntryDto},
+                {field: 'entries', isArray: true, itemClass: EntryDto, inlinable: true},
+                {field: 'tags', isArray: true, itemClass: undefined, inlinable: true},
+                {field: 'owner_ids', isArray: true, itemClass: undefined, inlinable: true},
+                {field: 'best', isArray: false, itemClass: EntryDto, inlinable: true},
             ])
             expect(lazyFields(EntryDto)).toEqual([])
             expect(lazyFields(undefined)).toEqual([])
@@ -538,6 +587,85 @@ describe('LazyFieldInterceptor', () => {
         })
     })
 
+    describe('runtime lazy fields', () => {
+        const readPreferences = PreferencesController.prototype.read
+        const url = '/api/domains/5/preferences'
+        const preferencesRequest = (query: Record<string, unknown> = {}): Request => request(query, {url, params: {domainId: '5'}})
+        const link = (field: string, count: number): object => ({type: 'link', url: `${url}/@${field}`, total_count: count})
+        const blob = {type: 'blob', members: {content_type: 'text/plain', size: 3}}
+        const blobReference = {type: 'blob', url: `${url}/@c`, content_type: 'text/plain', size: 3}
+        // `a` counted but not loaded, `b` loaded
+        const preferences = (values: Record<string, unknown> = {}): PreferencesDto =>
+            new PreferencesDto(5, {name: 'x', a: lazyArray(undefined, 2), b: ['x'], c: lazyObject(blob), ...values})
+
+        it('renders the fields registered by the object as links, the objects as their reference', async () => {
+            const result = await run(preferencesRequest(), preferences(), readPreferences, PreferencesController) as Record<string, unknown>
+            expect(result).toEqual({domain_id: 5, name: 'x', a: link('a', 2), b: link('b', 1), c: blobReference})
+        })
+
+        it('inlines the named list fields', async () => {
+            const result = await run(preferencesRequest({inline: 'b'}), preferences(), readPreferences, PreferencesController) as Record<string, unknown>
+            expect(result.a).toEqual(link('a', 2))
+            expect(result.b).toEqual(['x'])
+        })
+
+        it.each([
+            ['all'],
+            ['auto'],
+        ])('keeps a field that cannot be inlined a reference with inline=%s', async inline => {
+            const loaded = preferences({a: ['p', 'q']})
+            const result = await run(preferencesRequest({inline}), loaded, readPreferences, PreferencesController) as Record<string, unknown>
+            expect(result.a).toEqual(['p', 'q'])
+            expect(result.b).toEqual(['x'])
+            expect(result.c).toEqual(blobReference)
+        })
+
+        it('leaves the check of named inline fields to the service', async () => {
+            const result = await run(preferencesRequest({inline: 'zzz'}), preferences(), readPreferences, PreferencesController) as Record<string, unknown>
+            expect(result.a).toEqual(link('a', 2))
+        })
+
+        it('links the rows of the singleton resource collection to their parent', async () => {
+            const req = request({}, {url: '/api/domains/preferences'})
+            const rows = [preferences(), new PreferencesDto(6, {a: lazyArray(undefined, 0)})]
+            const [result] = await run(req, [rows, 2], PreferencesController.prototype.readAll, PreferencesController) as [Record<string, unknown>[], number]
+            expect(result.map(row => row.a)).toEqual([
+                {type: 'link', url: '/api/domains/5/preferences/@a', total_count: 2},
+                {type: 'link', url: '/api/domains/6/preferences/@a', total_count: 0},
+            ])
+        })
+
+        describe('@<field>', () => {
+            const readField = PreferencesController.prototype.readField
+            const field = (query: Record<string, unknown> = {}): Request =>
+                request(query, {url: `${url}/@zzz`, params: {domainId: '5', field: 'zzz'}})
+
+            it('leaves unknown fields to the handler', async () => {
+                const req = field()
+                const page = [[{value: 'x'}], 1]
+                expect(await run(req, page, readField, PreferencesController)).toEqual(page)
+                expect(lazyFieldRequest(req)).toEqual({field: 'zzz', isArray: true, inlinable: true})
+            })
+
+            it('rejects inline with 422 and expand with 400', async () => {
+                const inline = await caught(run(field({inline: 'a'}), [[], 0], readField, PreferencesController)) as ApiErrorException
+                expect(inline.getStatus()).toEqual(HttpStatus.UNPROCESSABLE_ENTITY)
+                expect(inline.errorList[0]).toMatchObject({parameter: 'inline', code: 'INLINE_NOT_POSSIBLE'})
+                const expand = await caught(run(field({expand: 'value'}), [[], 0], readField, PreferencesController, expandInterceptor())) as ApiErrorException
+                expect(expand.getStatus()).toEqual(HttpStatus.BAD_REQUEST)
+                expect(expand.errorList[0].code).toEqual('EXPAND_NOT_SUPPORTED')
+            })
+        })
+    })
+
+    describe('singletonUrl', () => {
+        it('puts the parent id before the last segment', () => {
+            expect(singletonUrl('/api/v2/domains/preferences', 5)).toEqual('/api/v2/domains/5/preferences')
+            expect(singletonUrl('/api/v2/peerings/groups/servers/preferences', 3)).toEqual('/api/v2/peerings/groups/servers/3/preferences')
+            expect(singletonUrl('/api/v2/domains/preferences/', '7')).toEqual('/api/v2/domains/7/preferences')
+        })
+    })
+
     describe('startup checks', () => {
         it('requires inline_max_hard_limit to be at least inline_max_items', () => {
             AppService.config.performance = {lazy_load: {inline_max_items: 3, inline_max_hard_limit: 2}}
@@ -615,6 +743,41 @@ describe('LazyFieldInterceptor', () => {
                 }
             }
             expect(() => lazyInterceptor([JobController])).toThrow(/run: '\/@' in ':id\/@run' is reserved/)
+        })
+
+        it('takes the singleton item route of runtime lazy fields without sources', () => {
+            const routes = lazyInterceptor([PreferencesController], []).lazyFieldRoutes()
+            expect(routes).toEqual([{operationId: 'PreferencesController_readField', model: PreferencesDto, sources: {}}])
+        })
+
+        it('requires the @:field route of runtime lazy fields', () => {
+            @Controller('domains')
+            class MissingController {
+                @Get(':domainId/preferences')
+                @ApiOkResponse({type: PreferencesDto})
+                read(): void {
+                    return
+                }
+            }
+            expect(() => lazyInterceptor([MissingController])).toThrow(/no GET route ':domainId\/preferences\/@:field'/)
+        })
+
+        it('requires exactly one singleton item route', () => {
+            @Controller('domains')
+            class TwoItemsController {
+                @Get(':domainId/preferences')
+                @ApiOkResponse({type: PreferencesDto})
+                read(): void {
+                    return
+                }
+
+                @Get(':domainId/settings')
+                @ApiOkResponse({type: PreferencesDto})
+                readSettings(): void {
+                    return
+                }
+            }
+            expect(() => lazyInterceptor([TwoItemsController])).toThrow(/\(read, readSettings\): exactly one of them must be an item route/)
         })
 
         it('requires exactly one source per lazy field in the one injected service with lazyFields', () => {

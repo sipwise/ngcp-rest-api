@@ -2,12 +2,14 @@
 // Wait for NestJS to provide a better way to handle this.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable @typescript-eslint/no-unsafe-return */
-import {CallHandler, ExecutionContext, HttpStatus, Injectable, NestInterceptor} from '@nestjs/common'
+import {CallHandler, ExecutionContext, HttpStatus, Injectable, NestInterceptor, Type} from '@nestjs/common'
 import halson from 'halson'
 import {Observable} from 'rxjs'
 import {mergeMap} from 'rxjs/operators'
 
 import {AppService} from '~/app.service'
+import {responseModel} from '~/decorators/response-model.decorator'
+import {singletonParentField, singletonUrl} from '~/decorators/singleton-resource.decorator'
 import {CreateResponseDto} from '~/dto/create-response.dto'
 import {lazyFieldRequest} from '~/helpers/lazy-field.helper'
 import {collectionUrl} from '~/helpers/uri.helper'
@@ -121,7 +123,7 @@ export class TransformInterceptor implements NestInterceptor {
             if (req.method === 'DELETE')
                 return data
 
-            return this.generateHALResource(req, res, data)
+            return this.generateHALResource(req, res, data, responseModel(context.getHandler()))
         }))
     }
 
@@ -174,9 +176,10 @@ export class TransformInterceptor implements NestInterceptor {
      * Generates HAL+JSON resource from request data
      * @param req HTTP request object
      * @param data Date to be transformed
+     * @param model response class of the handler
      * @private
      */
-    private async generateHALResource(req: any, res: any, data: any): Promise<any> {
+    private async generateHALResource(req: any, res: any, data: any, model?: Type<unknown>): Promise<any> {
         const page: string = (req.query[this.pageName] as string) ?? `${AppService.config.common.api_default_query_page}`
         const rows: string = (req.query[this.perPageName] as string) ?? `${AppService.config.common.api_default_query_rows}`
 
@@ -190,6 +193,8 @@ export class TransformInterceptor implements NestInterceptor {
         // `<item>/@<field>` collections: their items are no resources of their own
         const lazyField = lazyFieldRequest(req)?.field
         const resName = lazyField ?? halRelName(path)
+        // the objects of a singleton resource have no id, their urls are built from the parent id
+        const parentField = singletonParentField(model)
 
         let resource
 
@@ -204,11 +209,11 @@ export class TransformInterceptor implements NestInterceptor {
             resource = halson('')
                 .addLink('self', req.originalUrl)
             await forEachYield(data, (row: any) => {
-                if (lazyField !== undefined || !this.hasId(row)) {
+                if (lazyField !== undefined || !parentField && !this.hasId(row)) {
                     resource.addEmbed(`ngcp:${resName}`, [row])
                     return
                 }
-                const link = `${urlPath}/${row.id}`
+                const link = parentField ? singletonUrl(urlPath, row[parentField]) : `${urlPath}/${row.id}`
                 if (data.length == 1) {
                     resource.addLink(`ngcp:${resName}`, [{href: link}])
                 } else {
@@ -230,7 +235,9 @@ export class TransformInterceptor implements NestInterceptor {
         }
 
         resource = halson(data).addLink('self', url)
-        if (this.hasId(data))
+        if (parentField)
+            resource.addLink('collection', this.removeParentId(urlPath))
+        else if (this.hasId(data))
             resource.addLink('collection', this.removeResourceId(path, url))
         return resource
     }
@@ -298,6 +305,13 @@ export class TransformInterceptor implements NestInterceptor {
         if (pathArray[pathArray.length - 1].startsWith(':'))
             urlArray.splice(-1, 1)
 
+        return urlArray.join('/')
+    }
+
+    // the full collection of a singleton resource: `/api/v2/domains/5/preferences` -> `/api/v2/domains/preferences`
+    private removeParentId(urlPath: string): string {
+        const urlArray = urlPath.split('/')
+        urlArray.splice(-2, 1)
         return urlArray.join('/')
     }
 }

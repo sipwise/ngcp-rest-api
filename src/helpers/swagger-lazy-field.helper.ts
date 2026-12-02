@@ -9,14 +9,21 @@ import {
 
 import {paginatedSchema} from '~/decorators/api-paginated-response.decorator'
 import {SEARCH_QUERY_ORDER_KEY, SearchQueryParam, searchQueryParams} from '~/decorators/api-search-query.decorator'
-import {lazyFields} from '~/decorators/lazy.decorator'
+import {RuntimeLazyFieldsOptions, lazyFields, runtimeLazyFieldsOptions} from '~/decorators/lazy.decorator'
+import {singletonParentField} from '~/decorators/singleton-resource.decorator'
 import {inlineMaxHardLimit, inlineMaxItems} from '~/helpers/lazy-field.helper'
 import {SearchLogic} from '~/helpers/search-logic.helper'
 import {responseSchemaName, schemaName} from '~/helpers/swagger-expand.helper'
 import {LazyFieldRoute} from '~/interceptors/lazy-field.interceptor'
 
 const LINK_SCHEMA = 'LazyFieldLink'
+// the name of the keys of a schema with runtime lazy fields (`additionalProperties`), for the schema table and the pdf
+export const RUNTIME_KEY_EXTENSION = 'x-ngcp-key'
+const LINK_REF: ReferenceObject = {$ref: `#/components/schemas/${LINK_SCHEMA}`}
 const FIELD_PATH_SUFFIX = '/@{field}'
+// the GET route of an item, ending with its id (`/api/ncos/sets/{id}`, `/api/domains/{domainId}/preferences` is
+// the item of a singleton resource, its lazy fields are runtime ones)
+const ITEM_PATH = /\}$/
 // `/<item>s/{id}/@{field}` of the `<item>/@:field` routes
 const ITEM_FIELD_PATH = /\/([a-z]+)s\/\{id\}\/@\{field\}$/
 // without a search DTO the field's collection takes no filters and no order_by
@@ -35,7 +42,7 @@ const LINK_SCHEMA_OBJECT: SchemaObject = {
     ],
     properties: {
         type: {type: 'string', enum: ['link'], description: 'Always `link`'},
-        url: {type: 'string', description: 'Url of the field\'s collection', example: '/api/v2/subscribers/1/@alias_numbers'},
+        url: {type: 'string', description: 'Url of the field\'s collection', example: '/api/v2/<item>/@<field>'},
         total_count: {type: 'number', description: 'Number of items of the field'},
     },
 }
@@ -84,11 +91,15 @@ function itemSchema(property: SchemaObject): SchemaObject | ReferenceObject {
     return {type: 'object', required: ['value'], properties: {value: items}}
 }
 
-function fieldOperation(route: OperationObject, itemParam: string, field: string, property: SchemaObject,
+// the path parameters of the route without `field`
+function routeParameters(route: OperationObject): OperationObject['parameters'] {
+    return (route.parameters ?? []).filter(param => '$ref' in param || param.name != 'field')
+}
+
+function fieldOperation(route: OperationObject, itemParam: string | undefined, field: string, property: SchemaObject,
     search?: Type<unknown>): OperationObject {
-    const pathParams = (route.parameters ?? [])
-        .filter(param => '$ref' in param || param.name != 'field')
-        .map(param => '$ref' in param || param.in != 'path' || param.name != 'id' ? param : {...param, name: itemParam})
+    const pathParams = routeParameters(route)
+        .map(param => !itemParam || '$ref' in param || param.in != 'path' || param.name != 'id' ? param : {...param, name: itemParam})
     return {
         ...route,
         operationId: `${route.operationId}_${field}`,
@@ -109,21 +120,66 @@ function fieldOperation(route: OperationObject, itemParam: string, field: string
 }
 
 /**
+ * The one operation of the `<item>/@:field` route of runtime lazy fields: `@{<key>}`, the field names are documented
+ * where the client finds them (`options.fields`). With object fields it returns their object too, as JSON or as is.
+ * @param object schema of the object fields' response
+ */
+function runtimeFieldOperation(route: OperationObject, options: RuntimeLazyFieldsOptions, object?: ReferenceObject): OperationObject {
+    const keyParam: ParameterObject = {
+        name: options.key,
+        in: 'path',
+        required: true,
+        description: `Name of the field, one of ${options.fields}${object ? ', or an object field' : ''}`,
+        schema: {type: 'string'},
+    }
+    const value: SchemaObject = {oneOf: [{type: 'string'}, {type: 'number'}]}
+    const items = paginatedSchema({type: 'object', required: ['value'], properties: {value}})
+    const content: Record<string, {schema: SchemaObject | ReferenceObject}> = object
+        ? {
+            'application/json': {schema: {oneOf: [items, object]}},
+            'application/octet-stream': {schema: {type: 'string', format: 'binary'}},
+        }
+        : {'application/json': {schema: items}}
+    return {
+        ...route,
+        description: 'A list field of the item as a collection, or a blob field as an object. See "Lazy fields" in '
+            + 'Concepts.',
+        parameters: [...routeParameters(route), keyParam, ...searchParameters(options.search)],
+        responses: {
+            200: {
+                description: object
+                    ? 'The collection of a list field; a blob field as JSON, or as it is with `Accept` its content type or application/octet-stream'
+                    : '',
+                content,
+            },
+        },
+    }
+}
+
+function schemaReference(schemas: Record<string, SchemaObject | ReferenceObject>, object: Type<unknown>, model: Type<unknown>): ReferenceObject {
+    const name = schemaName(object)
+    if (!schemas[name])
+        throw new Error(`lazy: ${model.name}: no schema ${name} for its object fields, add @ApiExtraModels(${object.name}) to the controller`)
+    return {$ref: `#/components/schemas/${name}`}
+}
+
+/**
  * Name of the item's `{id}` in its field operations, after the item like the parent ids of nested paths
  * (`/customers/{customerId}/phonebook`): `/subscribers/{subscriberId}/@alias_numbers`. Keeps it apart from the
- * `id` filter of the field's collection.
+ * `id` filter of the field's collection. Undefined for a collection not named `<item>s` (`/preferences-meta/{id}`),
+ * which keeps `{id}`.
  */
-function itemParamName(path: string): string {
+function itemParamName(path: string): string | undefined {
     const item = ITEM_FIELD_PATH.exec(path)?.[1]
-    if (!item)
-        throw new Error(`lazy: ${path} does not end with '/<item>s/{id}${FIELD_PATH_SUFFIX}'`)
-    return `${item}Id`
+    return item ? `${item}Id` : undefined
 }
 
 /**
  * Replaces the `<item>/@:field` GET routes by one operation per lazy field (`.../{subscriberId}/@alias_numbers`),
- * with the paginated items and the filters of the field's source. Runs before the expand documentation, which adds
- * `expand` to them where the item schema has expandable fields.
+ * with the paginated items and the filters of the field's source. Runtime lazy fields keep one operation,
+ * `.../@{<key>}`. The item path of a singleton resource already names its parent
+ * (`/domains/{domainId}/preferences`) and is kept. Runs before the expand documentation, which adds `expand` to them
+ * where the item schema has expandable fields.
  */
 export function addLazyFieldOperations(document: OpenAPIObject, routes: LazyFieldRoute[]): void {
     const schemas = document.components?.schemas ?? {}
@@ -133,18 +189,29 @@ export function addLazyFieldOperations(document: OpenAPIObject, routes: LazyFiel
         if (!fieldRoute)
             throw new Error(`lazy: no lazy field route for ${path}`)
         delete document.paths[path]
+        const options = runtimeLazyFieldsOptions(fieldRoute.model)
+        if (options) {
+            const object = options.object ? schemaReference(schemas, options.object, fieldRoute.model) : undefined
+            document.paths[path.replace(FIELD_PATH_SUFFIX, `/@{${options.key}}`)] = {get: runtimeFieldOperation(route, options, object)}
+            continue
+        }
         const properties = (schemas[schemaName(fieldRoute.model)] as SchemaObject).properties
-        const itemParam = itemParamName(path)
+        const itemParam = singletonParentField(fieldRoute.model) ? undefined : itemParamName(path)
+        const itemPath = itemParam
+            ? path.replace(`/{id}${FIELD_PATH_SUFFIX}`, `/{${itemParam}}`)
+            : path.slice(0, -FIELD_PATH_SUFFIX.length)
         for (const lazy of lazyFields(fieldRoute.model)) {
             const operation = fieldOperation(route, itemParam, lazy.field, properties[lazy.field] as SchemaObject,
                 fieldRoute.sources[lazy.field].search)
-            document.paths[path.replace(`/{id}${FIELD_PATH_SUFFIX}`, `/{${itemParam}}/@${lazy.field}`)] = {get: operation}
+            document.paths[`${itemPath}/@${lazy.field}`] = {get: operation}
         }
     }
 }
 
-function inlineParameter(fields: string[]): ParameterObject {
-    const list = fields.map(field => `\`${field}\``).join(', ')
+/**
+ * @param list the lazy fields of the response as code (a, b), or for runtime lazy fields where the client finds them
+ */
+function inlineParameter(list: string): ParameterObject {
     return {
         name: 'inline',
         in: 'query',
@@ -158,18 +225,40 @@ function inlineParameter(fields: string[]): ParameterObject {
 }
 
 /**
- * Documents lazy fields: the properties of the response schemas become `oneOf` the link and the data, and the GET
- * operations returning them take `inline`. Runs after the expand documentation, which reads the data schemas.
+ * Documents lazy fields: the properties of the response schemas become `oneOf` the link and the data, schemas of
+ * runtime lazy fields get `additionalProperties`, and the GET operations returning them take `inline`. Runs after
+ * the expand documentation, which reads the data schemas.
  * @param models response DTO classes of all routes
  */
 export function addLazyFieldDocumentation(document: OpenAPIObject, models: Iterable<Type<unknown>>): void {
     const schemas = document.components?.schemas ?? {}
     schemas[LINK_SCHEMA] = LINK_SCHEMA_OBJECT
-    const link = {$ref: `#/components/schemas/${LINK_SCHEMA}`}
-    const inlineFields = new Map<string, string[]>()
+    const link = LINK_REF
+    // the lazy fields for the `inline` description by schema name
+    const inlineFields = new Map<string, string>()
     for (const model of models) {
         const name = schemaName(model)
         const schema = schemas[name] as SchemaObject | undefined
+        const options = runtimeLazyFieldsOptions(model)
+        if (schema && options) {
+            // single values, inlined lists, links and the references of the object fields
+            schema.additionalProperties = {
+                description: `Values by ${options.key}, lazy fields as links unless inlined`,
+                oneOf: [
+                    {type: 'string'},
+                    {type: 'number'},
+                    {type: 'boolean'},
+                    {type: 'array', items: {oneOf: [{type: 'string'}, {type: 'number'}]}},
+                    link,
+                    ...options.reference ? [schemaReference(schemas, options.reference, model)] : [],
+                ],
+            }
+            schema[RUNTIME_KEY_EXTENSION] = options.key
+            if (options.example)
+                schema.example = options.example
+            inlineFields.set(name, options.fields)
+            continue
+        }
         const fields = lazyFields(model)
         if (!schema?.properties || !fields.length)
             continue
@@ -177,11 +266,28 @@ export function addLazyFieldDocumentation(document: OpenAPIObject, models: Itera
             const {description, ...data} = schema.properties[lazy.field] as SchemaObject
             schema.properties[lazy.field] = {description, oneOf: [link, data]}
         }
-        inlineFields.set(name, fields.map(lazy => lazy.field).sort())
+        inlineFields.set(name, fields.map(lazy => lazy.field).sort().map(field => `\`${field}\``).join(', '))
     }
-    for (const pathItem of Object.values(document.paths)) {
-        const fields = pathItem.get ? inlineFields.get(responseSchemaName(pathItem.get)) ?? [] : []
-        if (fields.length)
-            pathItem.get.parameters = [...pathItem.get.parameters ?? [], inlineParameter(fields)]
+    for (const [path, pathItem] of Object.entries(document.paths)) {
+        const name = pathItem.get ? responseSchemaName(pathItem.get) : undefined
+        const fields = inlineFields.get(name)
+        if (!fields)
+            continue
+        pathItem.get.parameters = [...pathItem.get.parameters ?? [], inlineParameter(fields)]
+        if (ITEM_PATH.test(path))
+            addLinkExamples(schemas[name] as SchemaObject, path)
+    }
+}
+
+/**
+ * The link of each lazy field as example, with the url of an item of the item GET route (`/api/v2/ncos/sets/1/@levels`,
+ * the item's id example if it has one; the paths have the prefix of the server)
+ */
+function addLinkExamples(schema: SchemaObject, itemPath: string): void {
+    const id = (schema.properties?.id as SchemaObject | undefined)?.example ?? 1
+    const url = itemPath.replace(/\{[^}]+\}$/, String(id)).replace(/\{[^}]+\}/g, '1')
+    for (const [field, property] of Object.entries(schema.properties ?? {})) {
+        if ('oneOf' in property && property.oneOf?.[0] == LINK_REF)
+            property.example = {type: 'link', url: `${url}/@${field}`, total_count: 2}
     }
 }

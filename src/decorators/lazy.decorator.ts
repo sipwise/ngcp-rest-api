@@ -1,10 +1,11 @@
-import {Type} from '@nestjs/common'
+import {SetMetadata, Type} from '@nestjs/common'
 import {DECORATORS} from '@nestjs/swagger'
 
 import {modelFields} from '~/decorators/expand.decorator'
 import {modelClass} from '~/decorators/response-model.decorator'
 
 const LAZY_FIELDS_KEY = 'lazy:fields'
+const RUNTIME_LAZY_KEY = 'lazy:runtime'
 
 enum LazyMode {
     Lazy = 'lazy',
@@ -19,6 +20,8 @@ export interface LazyField {
     isArray: boolean
     // class of the items (arrays) or of the object; undefined for scalars
     itemClass?: Type<unknown>
+    // false for fields that are always links (blobs of runtime lazy fields)
+    inlinable: boolean
 }
 
 interface SwaggerProperty {
@@ -69,7 +72,7 @@ export function lazyFields(model: Type<unknown> | undefined): LazyField[] {
             || Reflect.getMetadata('design:type', model.prototype, field) === Array
         const mode = modes.get(field) ?? (isArray ? LazyMode.Lazy : undefined)
         if (mode == LazyMode.Lazy)
-            fields.push({field, isArray, itemClass: modelClass(property.type)})
+            fields.push({field, isArray, itemClass: modelClass(property.type), inlinable: true})
     }
     lazyFieldsByModel.set(model, fields)
     return fields
@@ -82,11 +85,57 @@ export function lazyField(model: Type<unknown> | undefined, field: string): Lazy
     return lazyFields(model).find(lazy => lazy.field == field)
 }
 
+export interface RuntimeLazyFieldsOptions {
+    // name of the field names in the docs: the `@{<key>}` path parameter, the `<key>` row of the schema table
+    key: string
+    // search DTO of the `@<field>` collection of every runtime field
+    search?: new () => object
+    // where the client finds the field names, completes the descriptions of `inline` and `@{<key>}`
+    fields: string
+    // response of `@<field>` for the object fields (never inlined), documented next to the collection of the lists
+    object?: Type<unknown>
+    // what the object fields are in the response, `{type, url, ...}` (lazyObject())
+    reference?: Type<unknown>
+    // example of a whole response object, for the docs (the fields are not known before runtime)
+    example?: Record<string, unknown>
+}
+
 /**
- * Items of a `<item>/@<field>` page as response objects: instances of the field's item class, scalars as
- * `{value: x}`
+ * A response class whose lazy fields are only known per object: each object registers its own
+ * (setRuntimeLazyFields) in the constructor of the response DTO
+ */
+export const RuntimeLazyFields = (options: RuntimeLazyFieldsOptions): ClassDecorator =>
+    SetMetadata(RUNTIME_LAZY_KEY, options)
+
+export function runtimeLazyFieldsOptions(model: Type<unknown> | undefined): RuntimeLazyFieldsOptions | undefined {
+    if (!model)
+        return undefined
+    const options: RuntimeLazyFieldsOptions | undefined = Reflect.getMetadata(RUNTIME_LAZY_KEY, model)
+    return options
+}
+
+const runtimeFieldsByObject = new WeakMap<object, LazyField[]>()
+
+export function setRuntimeLazyFields(object: object, fields: LazyField[]): void {
+    runtimeFieldsByObject.set(object, fields)
+}
+
+/**
+ * Lazy fields of a response object: the registered ones for a @RuntimeLazyFields() class, else the class's
+ */
+export function objectLazyFields(model: Type<unknown>, object: object): LazyField[] {
+    if (runtimeLazyFieldsOptions(model))
+        return runtimeFieldsByObject.get(object) ?? []
+    return lazyFields(model)
+}
+
+/**
+ * Items of a `<item>/@<field>` page as response objects: instances of the field's item class, scalars (and every
+ * item of a runtime lazy field) as `{value: x}`
  */
 export function lazyFieldItems(model: Type<unknown>, field: string, items: unknown[]): object[] {
+    if (runtimeLazyFieldsOptions(model))
+        return items.map(item => ({value: item}))
     const itemClass = lazyField(model, field).itemClass as (new (item: unknown) => object) | undefined
     return items.map(item => itemClass ? new itemClass(item) : {value: item})
 }

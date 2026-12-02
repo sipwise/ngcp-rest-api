@@ -4,6 +4,7 @@ import {In, SelectQueryBuilder} from 'typeorm'
 import {DomainSearchDto} from '~/api/domains/dto/domain-search.dto'
 import {DomainRepository} from '~/api/domains/interfaces/domain.repository'
 import {db, internal} from '~/entities'
+import {IP_LIST_ATTRIBUTES} from '~/helpers/preference.helper'
 import {configureQueryBuilder} from '~/helpers/query-builder.helper'
 import {SearchLogic} from '~/helpers/search-logic.helper'
 import {mapYield} from '~/helpers/yield.helper'
@@ -94,10 +95,27 @@ export class DomainMariadbRepository extends MariaDbRepository implements Domain
         // MariaDB runs no triggers for FK cascades, so the aliases are deleted before their domains
         // and their trigger removes the kamailio.dbaliases entries
         const provisioningDomains = await db.provisioning.VoipDomain.find({select: {id: true}, where: {domain: In(names)}})
-        if (provisioningDomains.length)
-            await db.provisioning.VoipDBAlias.delete({domain_id: In(provisioningDomains.map(domain => domain.id))})
+        if (provisioningDomains.length) {
+            const provisioningIds = provisioningDomains.map(domain => domain.id)
+            await db.provisioning.VoipDBAlias.delete({domain_id: In(provisioningIds)})
+            // the allowed IP groups are only referenced by the preference rows, which go with the domain
+            const groupIds = await this.ipGroupIds(provisioningIds)
+            if (groupIds.length)
+                await db.provisioning.VoipAllowedIpGroup.delete({group_id: In(groupIds)})
+        }
         await db.provisioning.VoipDomain.delete({domain: In(names)})
         return ids
+    }
+
+    // the allowed IP groups of the domains' (man_)allowed_ips_grp preferences
+    private async ipGroupIds(provisioningIds: number[]): Promise<number[]> {
+        const rows = await db.provisioning.VoipDomPreference.createQueryBuilder('preference')
+            .innerJoin('preference.voipPreference', 'attribute')
+            .select('preference.value', 'value')
+            .where('preference.domain_id IN (:...provisioningIds)', {provisioningIds})
+            .andWhere('attribute.attribute IN (:...groupAttributes)', {groupAttributes: Object.values(IP_LIST_ATTRIBUTES)})
+            .getRawMany<{value: string}>()
+        return rows.filter(row => /^\d+$/.test(row.value)).map(row => +row.value)
     }
 
     private async createBaseQueryBuilder(sr: ServiceRequest): Promise<SelectQueryBuilder<db.billing.Domain>> {

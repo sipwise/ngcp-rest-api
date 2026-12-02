@@ -6,8 +6,9 @@ import PDFDocument from 'pdfkit'
 import SVGtoPDF from 'svg-to-pdfkit'
 
 import {SIPWISE_LOGO_ASPECT, SIPWISE_LOGO_SVG} from '~/helpers/sipwise-logo'
-import {GUIDE_TAB_LANGUAGES, fenceInfo} from '~/helpers/swagger-guide.helper'
+import {GUIDE_CHAPTERS, GUIDE_TAB_LANGUAGES, fenceInfo, guideSections} from '~/helpers/swagger-guide.helper'
 import {SWAGGER_DEFAULT_LANGUAGE, SwaggerLanguage, formatString, readSwaggerStrings} from '~/helpers/swagger-i18n.helper'
+import {RUNTIME_KEY_EXTENSION} from '~/helpers/swagger-lazy-field.helper'
 import {Versions} from '~/helpers/swagger-version.helper'
 
 type Token = ReturnType<MarkdownIt['parse']>[number]
@@ -176,6 +177,17 @@ export function primaryRef(schema?: Schema): string | undefined {
     return nested.map(s => primaryRef(s)).filter(Boolean).pop()
 }
 
+// the type of the values of an object keyed at runtime, `string | number | boolean | array | link | blob`. The
+// references among them (lazy field links, blob references) are named by their `type`.
+function additionalPropertiesLabel(values: SchemaObject, schemas: Record<string, SchemaObject>): string {
+    return (values.oneOf ?? [values]).map(value => isRef(value) ? referenceType(value, schemas) : value.type).join(' | ')
+}
+
+function referenceType(value: ReferenceObject, schemas: Record<string, SchemaObject>): string {
+    const type = schemas[refName(value.$ref)]?.properties?.type
+    return type && !isRef(type) && type.enum?.length == 1 ? String(type.enum[0]) : refName(value.$ref)
+}
+
 function typeLabel(schema: Schema): string {
     if (!isRef(schema) && schema.properties)
         return 'object'
@@ -217,6 +229,8 @@ class SwaggerPdfRenderer {
     private readonly doc: PDFKit.PDFDocument
     private readonly schemas: Record<string, SchemaObject>
     private readonly destPages = new Map<string, number>()
+    // the destinations of the guide's section links (`#concepts-json-patch`) by anchor
+    private readonly guideAnchors = new Map<string, string>()
 
     private readonly propertyColumns: Column[]
 
@@ -258,6 +272,7 @@ class SwaggerPdfRenderer {
         const guide = this.withGuide
             ? markdown.parse(this.api.info.description ?? '', {}).filter(token => this.keepCode(token))
             : []
+        this.addGuideAnchors(guide)
         const toc: TocEntry[] = [
             ...guide.flatMap((token, i) => token.type == 'heading_open' && (token.tag == 'h2' || token.tag == 'h3')
                 ? [{text: guide[i + 1].content, dest: guideDest(i), level: token.tag == 'h2' ? 0 : 1}]
@@ -393,9 +408,30 @@ class SwaggerPdfRenderer {
         }
     }
 
+    // the anchors of the sections (h3) as on the swagger page, `<tab>-<slug of the english title>`, so links between
+    // sections lead to their headings
+    private addGuideAnchors(tokens: Token[]): void {
+        let chapter = -1
+        let section = 0
+        tokens.forEach((token, i) => {
+            if (token.type != 'heading_open')
+                return
+            if (token.tag == 'h2') {
+                chapter++
+                section = 0
+            } else if (token.tag == 'h3' && GUIDE_CHAPTERS[chapter]) {
+                const {file, tab} = GUIDE_CHAPTERS[chapter]
+                this.guideAnchors.set(`${tab}-${guideSections(file)[section++]}`, guideDest(i))
+            }
+        })
+    }
+
     private writeRuns(runs: Run[], x: number, width: number, size = 10): void {
         runs.forEach((run, i) => {
-            const options = {width, continued: i < runs.length - 1, link: run.link ?? null}
+            const section = run.link?.startsWith('#') ? this.guideAnchors.get(run.link.slice(1)) : undefined
+            const options = section
+                ? {width, continued: i < runs.length - 1, goTo: section}
+                : {width, continued: i < runs.length - 1, link: run.link ?? null}
             this.doc.font(run.font).fontSize(run.font == MONO ? size - 0.5 : size).fillColor(run.link ? BRAND : TEXT)
             if (i)
                 this.doc.text(run.text, options)
@@ -721,13 +757,21 @@ class SwaggerPdfRenderer {
         })
     }
 
+    // a property of a named enum (`{allOf: [<ref>]}`) shows the values of the enum like an inline one
+    private withEnumValues(prop: Schema): Schema {
+        if (isRef(prop) || prop.allOf?.length != 1 || !isRef(prop.allOf[0]))
+            return prop
+        const values = this.schemas[refName(prop.allOf[0].$ref)]?.enum
+        return values ? {...prop, enum: values} : prop
+    }
+
     private propertyRows(schema: SchemaObject, prefix = ''): Cell[][] {
-        return Object.entries(schema.properties ?? {}).flatMap(([name, prop]) => {
+        const rows = Object.entries(schema.properties ?? {}).flatMap(([name, prop]) => {
             const rows: Cell[][] = [[
                 prefix + name,
                 {text: typeLabel(prop), goTo: this.schemaLink(prop)},
                 schema.required?.includes(name) ? this.strings.yes : this.strings.no,
-                schemaDetails(prop, this.strings),
+                schemaDetails(this.withEnumValues(prop), this.strings),
             ]]
             if (!isRef(prop) && prop.properties)
                 rows.push(...this.propertyRows(prop, `${prefix}${name}.`))
@@ -735,6 +779,16 @@ class SwaggerPdfRenderer {
                 rows.push(...this.propertyRows(prop.items, `${prefix}${name}[].`))
             return rows
         })
+        const values = schema.additionalProperties
+        if (schema.properties && typeof values == 'object' && !isRef(values)) {
+            rows.push([
+                `${prefix}<${schema[RUNTIME_KEY_EXTENSION]}>`,
+                additionalPropertiesLabel(values, this.schemas),
+                this.strings.no,
+                schemaDetails(values, this.strings),
+            ])
+        }
+        return rows
     }
 
     private table(columns: Column[], rows: Cell[][]): void {

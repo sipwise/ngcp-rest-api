@@ -1,9 +1,12 @@
 import {CallHandler, ExecutionContext} from '@nestjs/common'
+import {ApiOkResponse, ApiProperty} from '@nestjs/swagger'
 import {Request} from 'express'
 import {lastValueFrom, of} from 'rxjs'
 
 import {TransformInterceptor, halRelName} from './transform.interceptor'
 
+import {ResponseModel} from '~/decorators/response-model.decorator'
+import {SingletonResource} from '~/decorators/singleton-resource.decorator'
 import {NO_INLINE, setInlineRequest} from '~/helpers/lazy-field.helper'
 
 const HAL = 'application/hal+json'
@@ -13,6 +16,24 @@ const RULES_REL = 'ngcp:header-manipulations/sets/rules'
 
 interface Link {
     href: string
+}
+
+@SingletonResource('domain_id')
+class PreferencesDto {
+    @ApiProperty()
+        domain_id: number
+}
+
+class PreferencesController {
+    @ResponseModel(PreferencesDto)
+    readAll(): void {
+        return
+    }
+
+    @ApiOkResponse({type: PreferencesDto})
+    read(): void {
+        return
+    }
 }
 
 interface HalBody {
@@ -30,11 +51,13 @@ describe('TransformInterceptor', () => {
         data: unknown,
         headers: Record<string, string> = {accept: HAL},
         setup?: (req: Request) => void,
+        handler: object = {},
     ): Promise<HalBody> => {
         const req = {method: 'GET', route: {path}, url, originalUrl: url, query: {}, headers} as unknown as Request
         setup?.(req)
         const res = {setHeader: jest.fn(), status: jest.fn()}
         const context = {
+            getHandler: (): object => handler,
             switchToHttp: (): object => ({getRequest: (): Request => req, getResponse: (): object => res}),
         } as unknown as ExecutionContext
         const next: CallHandler = {handle: () => of(data)}
@@ -77,11 +100,22 @@ describe('TransformInterceptor', () => {
         it('names `@<field>` collections after the field, without item links', async () => {
             const url = '/api/things/1/@entries'
             const body = await transform('/api/things/:id/@:field', url, [[{id: 7}], 1], {accept: HAL}, req =>
-                setInlineRequest(req, {...NO_INLINE, field: {field: 'entries', isArray: true}}),
+                setInlineRequest(req, {...NO_INLINE, field: {field: 'entries', isArray: true, inlinable: true}}),
             )
             expect(Object.keys(body._embedded)).toEqual(['ngcp:entries'])
             expect(body._links).not.toHaveProperty('ngcp:entries')
             expect(body._embedded['ngcp:entries']).toEqual([{id: 7}])
+        })
+
+        it('links the rows of a singleton resource collection to their parent', async () => {
+            const url = '/api/domains/preferences'
+            const rel = 'ngcp:domains/preferences'
+            const body = await transform(url, url, [[{domain_id: 5}, {domain_id: 6}], 2], undefined, undefined,
+                PreferencesController.prototype.readAll)
+            const self = (id: number): Link => ({href: `/api/domains/${id}/preferences`})
+            expect(body._links[rel]).toEqual([self(5), self(6)])
+            expect(body._embedded[rel].map(item => item._links)).toEqual([{self: self(5)}, {self: self(6)}])
+            expect(body._links.collection).toEqual({href: url})
         })
 
         it('returns plain JSON when only application/json is accepted', async () => {
@@ -95,6 +129,13 @@ describe('TransformInterceptor', () => {
             const url = `${RULES_URL}/3`
             const body = await transform(`${RULES_PATH}/:id`, url, {id: 3})
             expect(body._links).toEqual({self: {href: url}, collection: {href: RULES_URL}})
+        })
+
+        it('links the object of a singleton resource to itself and the full collection', async () => {
+            const url = '/api/domains/5/preferences?tz=UTC'
+            const body = await transform('/api/domains/:domainId/preferences', url, {domain_id: 5}, undefined, undefined,
+                PreferencesController.prototype.read)
+            expect(body._links).toEqual({self: {href: url}, collection: {href: '/api/domains/preferences'}})
         })
 
         it('links a response without an id to itself only', async () => {

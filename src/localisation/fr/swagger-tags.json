@@ -37,7 +37,7 @@
     },
     {
         "name": "Customer",
-        "description": "[/customers] Routes relatives aux clients, y compris l'annuaire client"
+        "description": "[/customers] Routes relatives aux clients, y compris l'annuaire client et les préférences"
     },
     {
         "name": "CustomerContact",
@@ -53,7 +53,7 @@
     },
     {
         "name": "Domain",
-        "description": "[/domains] Domaines utilisés par les abonnés et dans les appels"
+        "description": "[/domains] Domaines utilisés par les abonnés et dans les appels, avec leurs préférences"
     },
     {
         "name": "Fileshare",
@@ -89,7 +89,11 @@
     },
     {
         "name": "Peering",
-        "description": "[/peerings] Routes relatives au peering, y compris les règles de groupe, les règles entrantes, les serveurs et la vue d'ensemble des règles par serveur"
+        "description": "[/peerings] Routes relatives au peering, y compris les règles de groupe, les règles entrantes, les serveurs et leurs préférences, et la vue d'ensemble des règles par serveur"
+    },
+    {
+        "name": "PreferenceMeta",
+        "description": "[/preferences-meta] Définitions des préférences des abonnés, clients, domaines, revendeurs et serveurs de peering"
     },
     {
         "name": "Product",
@@ -97,7 +101,7 @@
     },
     {
         "name": "Reseller",
-        "description": "[/resellers] Définir les revendeurs de la plateforme et leur annuaire."
+        "description": "[/resellers] Définir les revendeurs de la plateforme leur annuaire et leurs préférences."
     },
     {
         "name": "RewriteRule",
@@ -109,7 +113,7 @@
     },
     {
         "name": "Subscriber",
-        "description": "[/subscribers] Abonnés des clients (comptes SIP et PBX) avec leurs numéros, paramètres PBX, journal et annuaire"
+        "description": "[/subscribers] Abonnés des clients (comptes SIP et PBX) avec leurs numéros, paramètres PBX, journal, annuaire, préférences et préférences effectives"
     },
     {
         "name": "SystemContact",

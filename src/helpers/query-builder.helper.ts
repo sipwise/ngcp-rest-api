@@ -37,11 +37,16 @@ export function dateTimeFilter(
     return {dateTime: kind, field, comparator}
 }
 
+export const conditionFilter = (where: (param: string) => string): object => ({
+    format: (args: string[]): string => args[0],
+    where,
+})
+
 function isDateTimeFilter(alias: unknown): alias is DateTimeFilter {
     return typeof alias == 'object' && alias != null && 'dateTime' in alias
 }
 
-function filterError(parameter: string, error: ErrorMessage): InvalidParameterException {
+export function filterError(parameter: string, error: ErrorMessage): InvalidParameterException {
     return new InvalidParameterException([{parameter, code: error.errorCode, message: `${parameter} ${error.message}`}])
 }
 
@@ -61,7 +66,7 @@ function isBooleanColumn<T extends BaseEntity>(qb: SelectQueryBuilder<T>, qbAlia
         || typeof target == 'function' && Reflect.getMetadata('design:type', target.prototype, column.propertyName) === Boolean
 }
 
-function booleanFilterValue(parameter: string, value: string): number {
+export function booleanFilterValue(parameter: string, value: string): number {
     const parsed = SearchLogic.toBoolean(value)
     if (parsed == undefined)
         throw filterError(parameter, errorMessage('INVALID_BOOLEAN'))

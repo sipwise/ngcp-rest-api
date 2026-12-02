@@ -13,7 +13,7 @@ The OpenAPI document itself is available at `<base URL>/swagger.json` and `<base
 
 ### Requests
 
-Send `Accept: application/json` with every request. Without it, responses use HAL+JSON (`_links`, `_embedded`), which is the default. Request bodies are JSON (`Content-Type: application/json`), except for PATCH, which takes a JSON Patch document (`application/json-patch+json`).
+Send `Accept: application/json` with every request. Without it, responses use HAL+JSON (`_links`, `_embedded`), which is the default. Request bodies are JSON (`Content-Type: application/json`), except for PATCH, which takes a [JSON Patch](#concepts-json-patch) document (`application/json-patch+json`).
 
 Some collections, such as phonebooks, can also be exchanged as CSV files. Ask for CSV with `Accept: text/csv`:
 
@@ -150,7 +150,7 @@ List fields of an item can hold many entries, e.g. the `alias_numbers` of a subs
 }
 ```
 
-The link points to the field as a collection: the item path, `/@` and the field name. The `/@` prefix is reserved for these collections, no other path uses it. It is read with GET only and pages, sorts and filters like any other collection, with the filters listed with its operation. Entries that are plain values, such as the ids in `pbx_group_ids`, are returned as `{"value": 12}` there and are filtered and sorted by `value`. These collections exist per item only, there is no `/subscribers/@alias_numbers`.
+The link points to the field as a collection: the item path, `/@` and the field name. Fields that are never inlined, the blobs of preferences, are a reference of their own type instead, `{"type": "blob", "url", "content_type", "size"}` (see [Preferences](#concepts-preferences)): `type` tells a collection (`link`) from stored content (`blob`). The `/@` prefix is reserved for these collections, no other path uses it. It is read with GET only and pages, sorts and filters like any other collection, with the filters listed with its operation. Entries that are plain values, such as the ids in `pbx_group_ids`, are returned as `{"value": 12}` there and are filtered and sorted by `value`. These collections exist per item only, there is no `/subscribers/@alias_numbers`.
 
 ```http
 GET /api/v2/subscribers/5/@alias_numbers?order_by=sn&rows=100&page=2
@@ -176,6 +176,146 @@ Write requests with `Prefer: return=representation` return their items like GET,
 
 `expand` of a lazy field inlines it, with the same limits. `expand=all` skips lazy fields that are not inlined, they keep their link. `all` and `auto` also apply to expanded items, e.g. `expand=customer_id&inline=auto` returns the customer's `billing_profiles` as data. On a `@<field>` collection, `inline` and `expand` refer to the fields of its entries; collections of plain values take no `expand` (400).
 
+### Preferences
+
+Subscribers, customers, domains, resellers and peering servers have preferences, the settings the platform applies to their calls, such as `nat_sipping`, `concurrent_max` or `allowed_clis`. The preferences of each of them are one resource without an id of its own at `/<owner>/{id}/preferences`, e.g. `/subscribers/5/preferences`.
+
+#### Values
+
+```json
+{
+  "subscriber_id": 5,
+  "display_name": "Alice",
+  "nat_sipping": "yes",
+  "concurrent_max": 3,
+  "ignore_allowed_ips": false,
+  "ncos": 12,
+  "allowed_clis": {"type": "link", "url": "/api/v2/subscribers/5/preferences/@allowed_clis", "total_count": 2},
+  "block_in_list": {"type": "link", "url": "/api/v2/subscribers/5/preferences/@block_in_list", "total_count": 0},
+  "emergency_location_object": {"type": "blob", "url": "/api/v2/subscribers/5/preferences/@emergency_location_object", "content_type": "application/pidf+xml", "size": 412}
+}
+```
+
+The owner id (`subscriber_id`, `customer_id`, `domain_id`, `reseller_id` or `server_id`) identifies the owner. The other keys are the names of the preferences, as the catalogue lists them (see "Catalogue"). A value has one of three forms, by the `multi_value` and `data_type` of the preference:
+
+| Form | Preferences | Example |
+| --- | --- | --- |
+| single value | `multi_value` false | `"nat_sipping": "yes"` |
+| link to a list (`"type": "link"`) | `multi_value` true | `"allowed_clis": {"type": "link", "url": ".../@allowed_clis", "total_count": 2}` |
+| blob reference (`"type": "blob"`) | `data_type` `blob` | `"emergency_location_object": {"type": "blob", "url": ".../@emergency_location_object", "content_type": "application/pidf+xml", "size": 412}` |
+
+Single values have the type of the preference's `data_type`: `boolean` is true or false, `int` a number, `string` and `enum` a string, `enum` one of the `enum_values` of the catalogue. Preferences that refer to other resources, such as `ncos` or `rewrite_rule_set`, hold the id of the resource.
+
+A preference that is not set is left out. Then the next level applies: for a subscriber the value of its subscriber profile, then the one of its domain (see "Effective preferences"), and if no level sets it, the `default_value` of the catalogue.
+
+#### Lists
+
+Lists are lazy fields (see "Lazy fields"): always present, as a link with the number of entries (`total_count` 0 when empty), or with `inline` as an array of strings. The url of the link returns the list as a collection of `{"value": "..."}` entries, filtered and sorted by `value`:
+
+```http
+GET /api/v2/subscribers/5/preferences?inline=allowed_clis
+GET /api/v2/subscribers/5/preferences?inline=all
+GET /api/v2/subscribers/5/preferences/@allowed_clis?value=43*&order_by=value
+```
+
+#### Blobs
+
+Blobs hold a document of any content type, such as the `emergency_location_object` of a subscriber or the `emergency_provider_info` of a domain. A blob that is set is a reference with its content type and its size in bytes, a blob that is not set is left out. Blobs are never inlined: `inline=all` keeps them references, and a blob named in `inline` returns 422.
+
+```json
+"emergency_location_object": {
+  "type": "blob",
+  "url": "/api/v2/subscribers/5/preferences/@emergency_location_object",
+  "content_type": "application/pidf+xml",
+  "size": 412
+}
+```
+
+The `url` returns the blob. With `Accept: application/json` it is JSON with the content base64 encoded in `data`:
+
+```shell
+curl -u 'administrator:secret' -H 'Accept: application/json' \
+  https://ngcp.example.com:1443/api/v2/subscribers/5/preferences/@emergency_location_object
+```
+
+```json
+{"content_type": "application/pidf+xml", "size": 412, "data": "PD94bWwgdmVyc2lvbj0iMS4wIj8+..."}
+```
+
+With `Accept` set to its content type or to `application/octet-stream`, it returns the stored bytes as they are, with the stored content type:
+
+```shell
+curl -u 'administrator:secret' -H 'Accept: application/octet-stream' -o location.xml \
+  https://ngcp.example.com:1443/api/v2/subscribers/5/preferences/@emergency_location_object
+```
+
+A blob is written as `{"content_type", "data"}`, with the content base64 encoded in `data` and a content type of 1 to 128 characters, with PUT or with `add` or `replace` of PATCH. `remove` of PATCH deletes it, as do PUT without it and `null`:
+
+```shell
+curl -u 'administrator:secret' -X PATCH -H 'Accept: application/json' \
+  -H 'Content-Type: application/json-patch+json' \
+  -d '[{"op": "add", "path": "/emergency_location_object", "value": {"content_type": "application/pidf+xml", "data": "'"$(base64 -w0 location.xml)"'"}}]' \
+  https://ngcp.example.com:1443/api/v2/subscribers/5/preferences
+```
+
+```json
+[{"op": "remove", "path": "/emergency_location_object"}]
+```
+
+#### All owners
+
+`/<owner>/preferences`, e.g. `/domains/preferences`, lists the preferences of all owners you may read, each entry linked to the preferences of its owner. It filters by the owner id, by the parents of the owner such as `reseller_id`, and by the fields of the owner, e.g. `domain_id.domain=*.example.org`.
+
+`attribute=<name>` returns the owners that have the preference set themselves. Inherited values don't count. `value` narrows this to owners with one of the given values: booleans are given as true or false, references as the id, and `allowed_ips` as the address or network. `value` without `attribute` returns 400. There is no `/<owner>/preferences/{id}`, no POST and no DELETE.
+
+```http
+GET /api/v2/domains/preferences?attribute=allowed_ips&value=10.0.0.*
+GET /api/v2/subscribers/preferences?customer_id=3&attribute=ncos
+```
+
+#### Changing preferences
+
+PUT replaces the preferences: a preference that is left out is removed, and the next level applies again. A link or a blob reference, as GET returns them, keeps the list or the blob as it is, so the preferences can be sent back as they were read. `read_only` preferences can only be left out or sent with their current value. `null` removes a single value or a blob, a list is emptied with `[]`. Unknown preferences, preferences of another level and values of the wrong type return 422, with one error per problem. `PUT` and `PATCH` on `/<owner>/preferences` change the preferences of several owners at once, keyed by the owner id.
+
+PATCH works on the preferences as GET returns them with every list inlined: lists are arrays of strings, blobs `{"content_type", "size"}`. The operations are described in [JSON Patch](#concepts-json-patch), with these differences:
+
+- A preference that is not set is not part of the preferences. `add` and `replace` set it, `remove` changes nothing, while `test`, and `copy` or `move` from it return 409.
+- `remove` of a preference removes all its values: a list is emptied, a blob deleted, and the next level applies again.
+- `remove` with a `value`, one value or an array of values, removes these entries from a list wherever they are, or a single value if it is equal. A value that is not there returns 409 (`PREFERENCE_VALUE_NOT_FOUND`) and nothing is removed. `value` on `remove` of a path below the preference, such as `/allowed_clis/0`, returns 400.
+- The owner id can only be sent with its own value, another one returns 422 (`PREFERENCE_OWNER_ID_MISMATCH`).
+- A list takes no duplicate entries (422 `PREFERENCE_VALUE_DUPLICATE`).
+
+```http
+PATCH /api/v2/subscribers/5/preferences
+Content-Type: application/json-patch+json
+
+[
+  {"op": "add", "path": "/allowed_clis/-", "value": "4311*"},
+  {"op": "remove", "path": "/block_in_list", "value": ["4312345", "4398*"]},
+  {"op": "replace", "path": "/nat_sipping", "value": "yes"},
+  {"op": "remove", "path": "/concurrent_max"}
+]
+```
+
+#### Catalogue
+
+The catalogue `/preferences-meta` describes every preference: the levels it can be set on (`levels`), whether it holds a list (`multi_value`), its `data_type` (`boolean`, `int`, `string`, `enum` or `blob`), whether it is `read_only`, its `default_value`, and for `enum` preferences the allowed values in `enum_values`, which other preferences don't have. `level=<level>`, e.g. `/preferences-meta?level=domain`, lists the preferences of one level, and their `enum_values` are then only the values allowed there.
+
+There are ten levels: `subscriber`, `subscriber_profile`, `customer`, `customer_location`, `domain`, `reseller`, `peering_server`, `pbx_device_model`, `pbx_device_profile` and `pbx_field_device`. Only `subscriber`, `customer`, `domain`, `reseller` and `peering_server` have preferences routes in v2 so far. Preferences of the other levels are listed in the catalogue but can't be read or changed yet.
+
+`default_value` is what a preference is when no level the owner inherits from sets it, as the call processing of the platform applies it: `false` for booleans, the value of the platform for preferences that have one, such as `sst_enable` or `sst_expires` (partly from the platform configuration), and `null` for all others, which then have no value at all, e.g. `concurrent_max` without a limit. It is no value to send: setting it makes it the owner's own value, which no longer follows the next level. `is_default` of an entry of `enum_values` is something else, the value the platform stores for an owner when it is created. The two can differ: new owners get `sst_enable` `no`, while its `default_value` is `yes`.
+
+```http
+GET /api/v2/preferences-meta?attribute=sst_enable&inline=enum_values
+GET /api/v2/preferences-meta?level=domain&data_type=enum
+```
+
+Admin roles also see `expose_to_customer` and `expose_to_subscriber`, whether the preference may be seen by customer and subscriber users. Subscriber roles see only the preferences exposed to them, in the catalogue and in the preferences of the owners.
+
+#### Effective preferences
+
+`/subscribers/{id}/effective-preferences` returns the values that apply to a subscriber: per preference its own value, else the one of its subscriber profile, else the one of its domain. Lists link to the entries of the level that applies, blobs are the subscriber's own. Preferences that no level sets are left out, their `default_value` applies. It can only be read.
+
 ### Creating and changing data
 
 Every method works on one item or, on the collection path, on several items in one request:
@@ -187,7 +327,7 @@ Every method works on one item or, on the collection path, on several items in o
 | PATCH | `/resource/{id}` with JSON Patch operations | `/resource` with operations keyed by id | 204 |
 | DELETE | `/resource/{id}` | `/resource` with an array of ids | 204 |
 
-PUT replaces the item, so fields left out are reset. PATCH ([RFC 6902](https://www.rfc-editor.org/rfc/rfc6902)) changes only the fields it names.
+PUT replaces the item, so fields left out are reset. PATCH changes only the fields it names, with the operations described in [JSON Patch](#concepts-json-patch).
 
 #### Single items
 
@@ -261,6 +401,281 @@ Content-Type: application/json
 ```
 
 A bulk POST without `Prefer` returns 204, so ask for `return=id` or `return=representation` to get the new ids.
+
+### JSON Patch
+
+A PATCH body is a JSON Patch document ([RFC 6902](https://www.rfc-editor.org/rfc/rfc6902)), sent with `Content-Type: application/json-patch+json`: an array of operations. They are applied in order to the item as GET returns it, with its lazy fields as data, each operation to the result of the one before. Then the changed fields are validated like a PUT. The item is changed only if every operation succeeds and the result is valid. If one of them fails, nothing is changed. A single operation may also be sent without the array.
+
+| Operation | Members | On a field | On an array entry |
+| --- | --- | --- | --- |
+| `add` | `path`, `value` | Sets the field. A field that is set gets the new value | Inserts the value at the index, the following entries move back. `-` appends it |
+| `remove` | `path` | Removes the value of the field | Removes the entry, the following entries move forward |
+| `replace` | `path`, `value` | Replaces the value. A field that is not set is set | Replaces the entry. The entry must exist |
+| `move` | `from`, `path` | Moves the value from `from` to `path`: `remove` at `from`, then `add` at `path` | The same with entries, also into another array |
+| `copy` | `from`, `path` | Copies the value at `from` to `path` like `add` | The same with entries, also into another array |
+| `test` | `path`, `value` | Checks that the value equals `value`, else the request returns 409 | The same for one entry |
+
+`add` and `replace` differ only on arrays: `add` inserts an entry, `replace` overwrites one. On a field, both set the value, whether the field is set or not.
+
+#### Paths
+
+`path` and `from` are JSON Pointers ([RFC 6901](https://www.rfc-editor.org/rfc/rfc6901)), the names of the fields and the indexes of the entries, each after a `/`:
+
+| Path | Points to |
+| --- | --- |
+| `/firstname` | the field `firstname` |
+| `/primary_number/sn` | the member `sn` of the object `primary_number` |
+| `/allowed_clis` | the whole array `allowed_clis` |
+| `/allowed_clis/0` | the first entry of `allowed_clis` |
+| `/allowed_clis/-` | the position after the last entry, with `add` only |
+| `/alias_numbers/0/sn` | the member `sn` of the first entry of `alias_numbers` |
+| `/a~1b` | a field named `a/b`: `~1` stands for `/`, `~0` for `~` |
+
+Array indexes count from 0 and are written without leading zeros. `add` takes 0 up to the length of the array, the length appends like `-`. The other operations take 0 up to the length minus one. An index outside these bounds, `-` with another operation than `add`, and a path below a field that doesn't exist (`/company/name` when `company` is not an object) return 409, as does a `from` that doesn't exist.
+
+Members that RFC 6902 doesn't define for an operation are rejected with 400 (`JSON_PATCH_MEMBER_UNKNOWN`), not ignored as RFC 6902 says. A client sending `value` with `remove`, or `mode` as API v1 accepted it, expects a different change than the operation makes, and gets an error instead of that change. The only extra member is `value` on `remove` in preferences (see "Preferences").
+
+#### Fields
+
+The examples change the customer contact 7 with `PATCH /api/v2/customercontacts/7`. Only the operations are shown. A field that is not set is part of the item with the value `null`, as GET returns it: `test` with `null` checks that it is not set, and `copy` from it copies `null`. Preferences differ, a preference that is not set is not part of them (see "Preferences").
+
+`replace` and `add` set a field, whether it is set or not:
+
+```json
+[
+  {"op": "replace", "path": "/firstname", "value": "Alice"},
+  {"op": "add", "path": "/company", "value": "Example Ltd"}
+]
+```
+
+Values have the type of the field: strings in quotes, numbers without, booleans as `true` or `false` (not `1` or `0`). A value of another type returns 422:
+
+```json
+[{"op": "replace", "path": "/newsletter", "value": false}]
+```
+
+`remove` removes the value of a field, `null` with `replace` or `add` does the same. Removing a field that is not set changes nothing. A required field can't be removed, and neither can it be set to `null`, both return 422:
+
+```json
+[
+  {"op": "remove", "path": "/company"},
+  {"op": "replace", "path": "/faxnumber", "value": null}
+]
+```
+
+`move` and `copy` take the value of another field. `move` removes it there:
+
+```json
+[
+  {"op": "move", "from": "/phonenumber", "path": "/mobilenumber"},
+  {"op": "copy", "from": "/mobilenumber", "path": "/faxnumber"}
+]
+```
+
+Fields that the item doesn't have, and fields that can only be read, such as `id` or `create_timestamp`, return 422 with any operation that changes them:
+
+```json
+{"pointer": "/nickname", "code": "whitelistValidation", "message": "property nickname should not exist"}
+```
+
+#### Objects
+
+An object is replaced as a whole, or member by member with a longer path. The examples change the subscriber 5 with `PATCH /api/v2/subscribers/5`:
+
+```json
+[{"op": "replace", "path": "/primary_number", "value": {"cc": 43, "ac": "1", "sn": "234567"}}]
+```
+
+```json
+[
+  {"op": "test", "path": "/primary_number/cc", "value": 43},
+  {"op": "replace", "path": "/primary_number/sn", "value": "234568"}
+]
+```
+
+Members follow the rules of fields: `add` and `replace` set a member, `remove` removes it if the object stays valid, an unknown member returns 422 (pointer `/primary_number/foo`). The `primary_number` of a subscriber is required, so removing it or one of its required members returns 422. A path below a member that doesn't exist, e.g. `/primary_number/foo/bar`, returns 409.
+
+#### Arrays
+
+The examples change the `allowed_clis` of the subscriber 5 with `PATCH /api/v2/subscribers/5/preferences`, which are `["4310*", "4320*", "4330*"]` at first. Each example starts from these entries.
+
+`-` appends an entry, an index inserts it at that position and the following entries move back:
+
+```json
+[{"op": "add", "path": "/allowed_clis/-", "value": "4340*"}]
+```
+
+`["4310*", "4320*", "4330*", "4340*"]`
+
+```json
+[{"op": "add", "path": "/allowed_clis/0", "value": "4300*"}]
+```
+
+`["4300*", "4310*", "4320*", "4330*"]`
+
+Several values are appended with one `add` per value. They are added in the order of the operations, all or none of them:
+
+```json
+[
+  {"op": "add", "path": "/allowed_clis/-", "value": "123"},
+  {"op": "add", "path": "/allowed_clis/-", "value": "456"}
+]
+```
+
+`["4310*", "4320*", "4330*", "123", "456"]`
+
+`remove` with an index removes the entry at that position, `replace` with an index overwrites it. The entry must exist: `/allowed_clis/3` returns 409 here.
+
+```json
+[{"op": "remove", "path": "/allowed_clis/0"}]
+```
+
+`["4320*", "4330*"]`
+
+```json
+[{"op": "replace", "path": "/allowed_clis/1", "value": "4321*"}]
+```
+
+`["4310*", "4321*", "4330*"]`
+
+There is no pointer for the last entry: remove it by its index and `test` its value first. If the list changed in the meantime, the request returns 409 and removes nothing:
+
+```json
+[
+  {"op": "test", "path": "/allowed_clis/2", "value": "4330*"},
+  {"op": "remove", "path": "/allowed_clis/2"}
+]
+```
+
+In preferences, `remove` with a `value` removes entries by their value, wherever they are, and returns 409 if one of them is not there (`PREFERENCE_VALUE_NOT_FOUND`):
+
+```json
+[{"op": "remove", "path": "/allowed_clis", "value": ["4310*", "4330*"]}]
+```
+
+`["4320*"]`
+
+Without an index, `replace` and `add` set the whole array and `remove` removes it. An empty array empties it:
+
+```json
+[{"op": "replace", "path": "/allowed_clis", "value": ["4350*", "4360*"]}]
+```
+
+```json
+[{"op": "replace", "path": "/allowed_clis", "value": []}]
+```
+
+```json
+[{"op": "remove", "path": "/allowed_clis"}]
+```
+
+`[]` after each of the last two. For preferences, `remove` also means that the next level applies again (see "Preferences").
+
+`move` takes an entry to another position, also into another array, `copy` copies it. With paths without index, they move or copy the whole array:
+
+```json
+[
+  {"op": "move", "from": "/allowed_clis/2", "path": "/allowed_clis/0"},
+  {"op": "copy", "from": "/allowed_clis/0", "path": "/block_out_list/-"}
+]
+```
+
+`allowed_clis` `["4330*", "4310*", "4320*"]`, `block_out_list` gets `"4330*"` appended.
+
+```json
+[{"op": "copy", "from": "/allowed_clis", "path": "/block_in_list"}]
+```
+
+`test` compares one entry, or the whole array as `inline` returns it. Here a new entry is only added if nobody changed the list in the meantime:
+
+```json
+[
+  {"op": "test", "path": "/allowed_clis", "value": ["4310*", "4320*", "4330*"]},
+  {"op": "add", "path": "/allowed_clis/-", "value": "4340*"}
+]
+```
+
+Arrays of objects work the same way. The path of an entry can go on to its members:
+
+```http
+PATCH /api/v2/subscribers/5
+Content-Type: application/json-patch+json
+
+[
+  {"op": "add", "path": "/alias_numbers/-", "value": {"cc": 43, "ac": "1", "sn": "234599"}},
+  {"op": "replace", "path": "/alias_numbers/0/sn", "value": "234598"}
+]
+```
+
+Some arrays of objects can only be sent as a whole, as on PUT, e.g. the `billing_profiles` of a customer. Here the same patch sets `billing_profile_definition` to `profiles`. The listed profiles replace the future ones and take effect at their `start`. The current profile stays:
+
+```http
+PATCH /api/v2/customers/3
+Content-Type: application/json-patch+json
+
+[
+  {"op": "add", "path": "/billing_profile_definition", "value": "profiles"},
+  {"op": "replace", "path": "/billing_profiles", "value": [
+    {"profile_id": 2, "start": "2027-12-01 00:00:00"},
+    {"profile_id": 3, "start": "2028-01-01 00:00:00"}
+  ]}
+]
+```
+
+#### Conditional changes
+
+`test` makes a change conditional. If the last name is no longer Smith, the request returns 409 and changes nothing:
+
+```http
+PATCH /api/v2/customercontacts/7
+Content-Type: application/json-patch+json
+
+[
+  {"op": "test", "path": "/lastname", "value": "Smith"},
+  {"op": "replace", "path": "/lastname", "value": "Jones"},
+  {"op": "add", "path": "/company", "value": "Example Ltd"},
+  {"op": "remove", "path": "/faxnumber"}
+]
+```
+
+`test` with `null` checks that a field is not set. Each operation sees the result of the ones before it, so a `test` after a change checks the changed value.
+
+#### API v1 `mode`
+
+API v1 appended a whole array to a list in one operation with `mode`. In v2 that returns 400 (`JSON_PATCH_MODE_UNSUPPORTED`):
+
+```json
+[{"op": "add", "path": "/allowed_clis", "value": ["123", "456"], "mode": "append"}]
+```
+
+RFC 6902 has no operation that inserts several entries at once, and v2 doesn't add one: generic JSON Patch libraries of the clients would read such an operation differently. One `add` with `-` per value does the same as `mode: append`:
+
+```json
+[
+  {"op": "add", "path": "/allowed_clis/-", "value": "123"},
+  {"op": "add", "path": "/allowed_clis/-", "value": "456"}
+]
+```
+
+The result is the same in every case: the operations are applied in their order, each to the result of the one before, so `"123"` and `"456"` end up at the end of the list in this order, after the entries that were there. They are applied in one transaction: if one of them fails, e.g. because `"456"` is already in the list, none is added. Other operations of the same request can come before or after them. To set the whole list at once instead, use `replace` without an index.
+
+#### Errors
+
+| Status | When | Pointer |
+| --- | --- | --- |
+| 400 | The body is not an array of operations, an operation is unknown (`op`), lacks a member (`value`, `from`) or has one RFC 6902 doesn't define for it, such as `mode` (`INVALID_JSON_PATCH`) | into the patch: `/0/op`, `/0/value`, `/0/mode` |
+| 409 | A `test` failed, a `path` or `from` doesn't exist, an index is out of bounds (`JSON_PATCH_CONFLICT`), a value to remove is not there (`PREFERENCE_VALUE_NOT_FOUND`) | into the patch: `/1/value`, `/0/path`, `/1/from`, `/0/value/1` |
+| 422 | The changed item is invalid: a value of the wrong type, an unknown or read-only field, a required field removed (`VALIDATION_FAILED`, or a code of the resource such as `PREFERENCE_VALUE_INVALID`) | to the field of the item: `/newsletter`, `/primary_number/cc`, `/allowed_clis/3` |
+
+The pointers of 400 and 409 errors point into the patch document, `/1/value` is the `value` of the second operation. Those of 422 errors point to the field of the item. In a bulk PATCH they start with the id: `/7/1/value`, `/7/newsletter`.
+
+```json
+{
+  "statusCode": 409,
+  "errorCode": "JSON_PATCH_CONFLICT",
+  "errors": [{"pointer": "/0/value", "code": "TEST_OPERATION_FAILED", "message": "test operation failed"}]
+}
+```
 
 ### Request limits
 

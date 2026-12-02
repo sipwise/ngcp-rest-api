@@ -13,7 +13,7 @@ Das OpenAPI-Dokument selbst steht für Codegeneratoren und API-Werkzeuge unter `
 
 ### Anfragen
 
-Senden Sie mit jeder Anfrage `Accept: application/json`. Ohne diesen Header verwenden Antworten HAL+JSON (`_links`, `_embedded`), das Standardformat. Anfrage-Bodys sind JSON (`Content-Type: application/json`), außer bei PATCH, das ein JSON-Patch-Dokument erwartet (`application/json-patch+json`).
+Senden Sie mit jeder Anfrage `Accept: application/json`. Ohne diesen Header verwenden Antworten HAL+JSON (`_links`, `_embedded`), das Standardformat. Anfrage-Bodys sind JSON (`Content-Type: application/json`), außer bei PATCH, das ein [JSON Patch](#concepts-json-patch)-Dokument erwartet (`application/json-patch+json`).
 
 Einige Collections, etwa Telefonbücher, lassen sich auch als CSV-Dateien austauschen. CSV fordern Sie mit `Accept: text/csv` an:
 
@@ -150,7 +150,7 @@ Listenfelder eines Eintrags können viele Einträge enthalten, z. B. die `alias_
 }
 ```
 
-Der Link zeigt auf das Feld als Collection: Pfad des Eintrags, `/@` und Feldname. Das Präfix `/@` ist diesen Collections vorbehalten, kein anderer Pfad verwendet es. Sie wird nur mit GET gelesen und unterstützt Paging, Sortieren und Filtern wie jede andere Collection, mit den Filtern, die bei ihrer Operation aufgeführt sind. Einträge, die einfache Werte sind, etwa die IDs in `pbx_group_ids`, werden dort als `{"value": 12}` geliefert und nach `value` gefiltert und sortiert. Diese Collections gibt es nur pro Eintrag, ein `/subscribers/@alias_numbers` gibt es nicht.
+Der Link zeigt auf das Feld als Collection: Pfad des Eintrags, `/@` und Feldname. Felder, die nie eingebettet werden, die Blobs von Preferences, sind stattdessen eine Referenz eigenen Typs, `{"type": "blob", "url", "content_type", "size"}` (siehe [Preferences](#concepts-preferences)): `type` unterscheidet eine Collection (`link`) von gespeichertem Inhalt (`blob`). Das Präfix `/@` ist diesen Collections vorbehalten, kein anderer Pfad verwendet es. Sie wird nur mit GET gelesen und unterstützt Paging, Sortieren und Filtern wie jede andere Collection, mit den Filtern, die bei ihrer Operation aufgeführt sind. Einträge, die einfache Werte sind, etwa die IDs in `pbx_group_ids`, werden dort als `{"value": 12}` geliefert und nach `value` gefiltert und sortiert. Diese Collections gibt es nur pro Eintrag, ein `/subscribers/@alias_numbers` gibt es nicht.
 
 ```http
 GET /api/v2/subscribers/5/@alias_numbers?order_by=sn&rows=100&page=2
@@ -176,6 +176,146 @@ Schreibende Anfragen mit `Prefer: return=representation` liefern ihre Einträge 
 
 `expand` eines Lazy-Felds bettet es ein, mit denselben Limits. `expand=all` überspringt Lazy-Felder, die nicht eingebettet sind, sie behalten ihren Link. `all` und `auto` gelten auch für expandierte Einträge, z. B. liefert `expand=customer_id&inline=auto` die `billing_profiles` des Kunden als Daten. Bei einer `@<field>`-Collection beziehen sich `inline` und `expand` auf die Felder ihrer Einträge; Collections einfacher Werte nehmen kein `expand` (400).
 
+### Preferences
+
+Subscriber, Kunden, Domains, Reseller und Peering-Server haben Preferences, die Einstellungen, die die Plattform auf ihre Anrufe anwendet, z. B. `nat_sipping`, `concurrent_max` oder `allowed_clis`. Die Preferences eines Besitzers sind eine Ressource ohne eigene Id unter `/<owner>/{id}/preferences`, z. B. `/subscribers/5/preferences`.
+
+#### Werte
+
+```json
+{
+  "subscriber_id": 5,
+  "display_name": "Alice",
+  "nat_sipping": "yes",
+  "concurrent_max": 3,
+  "ignore_allowed_ips": false,
+  "ncos": 12,
+  "allowed_clis": {"type": "link", "url": "/api/v2/subscribers/5/preferences/@allowed_clis", "total_count": 2},
+  "block_in_list": {"type": "link", "url": "/api/v2/subscribers/5/preferences/@block_in_list", "total_count": 0},
+  "emergency_location_object": {"type": "blob", "url": "/api/v2/subscribers/5/preferences/@emergency_location_object", "content_type": "application/pidf+xml", "size": 412}
+}
+```
+
+Die Id des Besitzers (`subscriber_id`, `customer_id`, `domain_id`, `reseller_id` oder `server_id`) bezeichnet den Besitzer. Die übrigen Schlüssel sind die Namen der Preferences, wie der Katalog sie aufführt (siehe „Katalog“). Ein Wert hat eine von drei Formen, je nach `multi_value` und `data_type` der Preference:
+
+| Form | Preferences | Beispiel |
+| --- | --- | --- |
+| Einzelwert | `multi_value` false | `"nat_sipping": "yes"` |
+| Link auf eine Liste (`"type": "link"`) | `multi_value` true | `"allowed_clis": {"type": "link", "url": ".../@allowed_clis", "total_count": 2}` |
+| Blob-Referenz (`"type": "blob"`) | `data_type` `blob` | `"emergency_location_object": {"type": "blob", "url": ".../@emergency_location_object", "content_type": "application/pidf+xml", "size": 412}` |
+
+Einzelwerte haben den Typ aus dem `data_type` der Preference: `boolean` ist true oder false, `int` eine Zahl, `string` und `enum` ein String, `enum` einer der `enum_values` des Katalogs. Preferences, die auf andere Ressourcen verweisen, wie `ncos` oder `rewrite_rule_set`, enthalten die Id der Ressource.
+
+Eine nicht gesetzte Preference fehlt. Dann gilt die nächste Ebene: für einen Subscriber der Wert seines Subscriber-Profils, dann der seiner Domain (siehe „Effektive Preferences“), und wenn keine Ebene sie setzt, der `default_value` des Katalogs.
+
+#### Listen
+
+Listen sind Lazy-Felder (siehe „Lazy-Felder“): immer vorhanden, als Link mit der Anzahl der Einträge (`total_count` 0, wenn leer) oder mit `inline` als Array von Strings. Die URL des Links liefert die Liste als Collection von `{"value": "..."}`-Einträgen, gefiltert und sortiert nach `value`:
+
+```http
+GET /api/v2/subscribers/5/preferences?inline=allowed_clis
+GET /api/v2/subscribers/5/preferences?inline=all
+GET /api/v2/subscribers/5/preferences/@allowed_clis?value=43*&order_by=value
+```
+
+#### Blobs
+
+Blobs enthalten ein Dokument mit beliebigem Content-Type, etwa das `emergency_location_object` eines Subscribers oder die `emergency_provider_info` einer Domain. Ein gesetzter Blob ist eine Referenz mit seinem Content-Type und seiner Größe in Bytes, ein nicht gesetzter Blob fehlt. Blobs werden nie eingebettet: `inline=all` lässt sie Referenzen, und ein in `inline` genannter Blob liefert 422.
+
+```json
+"emergency_location_object": {
+  "type": "blob",
+  "url": "/api/v2/subscribers/5/preferences/@emergency_location_object",
+  "content_type": "application/pidf+xml",
+  "size": 412
+}
+```
+
+Die `url` liefert den Blob. Mit `Accept: application/json` ist er JSON, mit dem Inhalt in Base64 in `data`:
+
+```shell
+curl -u 'administrator:secret' -H 'Accept: application/json' \
+  https://ngcp.example.com:1443/api/v2/subscribers/5/preferences/@emergency_location_object
+```
+
+```json
+{"content_type": "application/pidf+xml", "size": 412, "data": "PD94bWwgdmVyc2lvbj0iMS4wIj8+..."}
+```
+
+Ist `Accept` sein Content-Type oder `application/octet-stream`, liefert sie die gespeicherten Bytes unverändert, mit dem gespeicherten Content-Type:
+
+```shell
+curl -u 'administrator:secret' -H 'Accept: application/octet-stream' -o location.xml \
+  https://ngcp.example.com:1443/api/v2/subscribers/5/preferences/@emergency_location_object
+```
+
+Ein Blob wird als `{"content_type", "data"}` geschrieben, mit dem Inhalt in Base64 in `data` und einem Content-Type von 1 bis 128 Zeichen, mit PUT oder mit `add` oder `replace` von PATCH. `remove` von PATCH löscht ihn, ebenso PUT ohne ihn und `null`:
+
+```shell
+curl -u 'administrator:secret' -X PATCH -H 'Accept: application/json' \
+  -H 'Content-Type: application/json-patch+json' \
+  -d '[{"op": "add", "path": "/emergency_location_object", "value": {"content_type": "application/pidf+xml", "data": "'"$(base64 -w0 location.xml)"'"}}]' \
+  https://ngcp.example.com:1443/api/v2/subscribers/5/preferences
+```
+
+```json
+[{"op": "remove", "path": "/emergency_location_object"}]
+```
+
+#### Alle Besitzer
+
+`/<owner>/preferences`, z. B. `/domains/preferences`, listet die Preferences aller Besitzer, die Sie lesen dürfen, jeder Eintrag mit einem Link auf die Preferences seines Besitzers. Gefiltert wird nach der Id des Besitzers, nach seinen übergeordneten Einträgen wie `reseller_id` und nach den Feldern des Besitzers, z. B. `domain_id.domain=*.example.org`.
+
+`attribute=<name>` liefert die Besitzer, bei denen die Preference selbst gesetzt ist. Geerbte Werte zählen nicht. `value` schränkt das auf Besitzer mit einem der angegebenen Werte ein: Booleans werden als true oder false angegeben, Verweise als Id und `allowed_ips` als Adresse oder Netz. `value` ohne `attribute` liefert 400. Es gibt kein `/<owner>/preferences/{id}`, kein POST und kein DELETE.
+
+```http
+GET /api/v2/domains/preferences?attribute=allowed_ips&value=10.0.0.*
+GET /api/v2/subscribers/preferences?customer_id=3&attribute=ncos
+```
+
+#### Preferences ändern
+
+PUT ersetzt die Preferences: eine weggelassene Preference wird entfernt, und es gilt wieder die nächste Ebene. Ein Link oder eine Blob-Referenz, wie GET sie liefert, lässt die Liste oder den Blob unverändert, sodass die Preferences so zurückgeschickt werden können, wie sie gelesen wurden. `read_only`-Preferences können nur weggelassen oder mit ihrem aktuellen Wert geschickt werden. `null` entfernt einen Einzelwert oder einen Blob, eine Liste wird mit `[]` geleert. Unbekannte Preferences, Preferences einer anderen Ebene und Werte des falschen Typs liefern 422, mit einem Fehler je Problem. `PUT` und `PATCH` auf `/<owner>/preferences` ändern die Preferences mehrerer Besitzer auf einmal, nach der Id des Besitzers.
+
+PATCH arbeitet auf den Preferences, wie GET sie mit allen Listen eingebettet liefert: Listen sind Arrays von Strings, Blobs `{"content_type", "size"}`. Die Operationen sind unter [JSON Patch](#concepts-json-patch) beschrieben, mit diesen Unterschieden:
+
+- Eine nicht gesetzte Preference ist nicht Teil der Preferences. `add` und `replace` setzen sie, `remove` ändert nichts, während `test` sowie `copy` oder `move` von ihr 409 liefern.
+- `remove` einer Preference entfernt alle ihre Werte: eine Liste wird geleert, ein Blob gelöscht, und es gilt wieder die nächste Ebene.
+- `remove` mit einem `value`, einem Wert oder einem Array von Werten, entfernt diese Einträge aus einer Liste, wo immer sie stehen, oder einen Einzelwert, wenn er gleich ist. Ein Wert, der nicht vorhanden ist, liefert 409 (`PREFERENCE_VALUE_NOT_FOUND`), und nichts wird entfernt. `value` bei `remove` eines Pfads unterhalb der Preference, etwa `/allowed_clis/0`, liefert 400.
+- Die Id des Besitzers kann nur mit ihrem eigenen Wert geschickt werden, ein anderer liefert 422 (`PREFERENCE_OWNER_ID_MISMATCH`).
+- Eine Liste nimmt keine doppelten Einträge an (422 `PREFERENCE_VALUE_DUPLICATE`).
+
+```http
+PATCH /api/v2/subscribers/5/preferences
+Content-Type: application/json-patch+json
+
+[
+  {"op": "add", "path": "/allowed_clis/-", "value": "4311*"},
+  {"op": "remove", "path": "/block_in_list", "value": ["4312345", "4398*"]},
+  {"op": "replace", "path": "/nat_sipping", "value": "yes"},
+  {"op": "remove", "path": "/concurrent_max"}
+]
+```
+
+#### Katalog
+
+Der Katalog `/preferences-meta` beschreibt jede Preference: die Ebenen, auf denen sie gesetzt werden kann (`levels`), ob sie eine Liste enthält (`multi_value`), ihren `data_type` (`boolean`, `int`, `string`, `enum` oder `blob`), ob sie `read_only` ist, ihren `default_value` und bei `enum`-Preferences die erlaubten Werte in `enum_values`, die andere Preferences nicht haben. `level=<level>`, z. B. `/preferences-meta?level=domain`, listet die Preferences einer Ebene, und ihre `enum_values` sind dann nur die dort erlaubten Werte.
+
+Es gibt zehn Ebenen: `subscriber`, `subscriber_profile`, `customer`, `customer_location`, `domain`, `reseller`, `peering_server`, `pbx_device_model`, `pbx_device_profile` und `pbx_field_device`. Nur `subscriber`, `customer`, `domain`, `reseller` und `peering_server` haben in v2 bisher Preferences-Routen. Die Preferences der anderen Ebenen sind im Katalog aufgeführt, können aber noch nicht gelesen oder geändert werden.
+
+`default_value` ist der Wert einer Preference, wenn keine Ebene, von der der Besitzer erbt, sie setzt, so wie die Anrufverarbeitung der Plattform ihn anwendet: `false` bei Booleans, der Wert der Plattform bei Preferences, die einen haben, etwa `sst_enable` oder `sst_expires` (teils aus der Plattform-Konfiguration), und `null` bei allen anderen, die dann gar keinen Wert haben, z. B. `concurrent_max` ohne Limit. Er ist kein Wert zum Senden: wird er gesetzt, wird er zum eigenen Wert des Besitzers, der nicht mehr der nächsten Ebene folgt. `is_default` eines Eintrags von `enum_values` ist etwas anderes, nämlich der Wert, den die Plattform für einen Besitzer speichert, wenn er angelegt wird. Die beiden können sich unterscheiden: neue Besitzer erhalten `sst_enable` `no`, während ihr `default_value` `yes` ist.
+
+```http
+GET /api/v2/preferences-meta?attribute=sst_enable&inline=enum_values
+GET /api/v2/preferences-meta?level=domain&data_type=enum
+```
+
+Admin-Rollen sehen zusätzlich `expose_to_customer` und `expose_to_subscriber`, ob die Preference von Kunden- und Subscriber-Benutzern gesehen werden darf. Subscriber-Rollen sehen nur die für sie freigegebenen Preferences, im Katalog und in den Preferences der Besitzer.
+
+#### Effektive Preferences
+
+`/subscribers/{id}/effective-preferences` liefert die Werte, die für einen Subscriber gelten: je Preference seinen eigenen Wert, sonst den seines Subscriber-Profils, sonst den seiner Domain. Listen verlinken auf die Einträge der Ebene, die gilt, Blobs sind die eigenen des Subscribers. Preferences, die keine Ebene setzt, fehlen, es gilt ihr `default_value`. Es kann nur gelesen werden.
+
 ### Daten anlegen und ändern
 
 Jede Methode arbeitet auf einem Eintrag oder, auf dem Collection-Pfad, auf mehreren Einträgen in einer Anfrage:
@@ -187,7 +327,7 @@ Jede Methode arbeitet auf einem Eintrag oder, auf dem Collection-Pfad, auf mehre
 | PATCH | `/resource/{id}` mit JSON-Patch-Operationen | `/resource` mit Operationen, nach id indiziert | 204 |
 | DELETE | `/resource/{id}` | `/resource` mit einem Array von ids | 204 |
 
-PUT ersetzt den Eintrag, weggelassene Felder werden also zurückgesetzt. PATCH ([RFC 6902](https://www.rfc-editor.org/rfc/rfc6902)) ändert nur die angegebenen Felder.
+PUT ersetzt den Eintrag, weggelassene Felder werden also zurückgesetzt. PATCH ändert nur die angegebenen Felder, mit den unter [JSON Patch](#concepts-json-patch) beschriebenen Operationen.
 
 #### Einzelne Einträge
 
@@ -261,6 +401,281 @@ Content-Type: application/json
 ```
 
 Ein Bulk-POST ohne `Prefer` liefert 204; fordern Sie daher `return=id` oder `return=representation` an, um die neuen ids zu erhalten.
+
+### JSON Patch
+
+Der Body eines PATCH ist ein JSON-Patch-Dokument ([RFC 6902](https://www.rfc-editor.org/rfc/rfc6902)), gesendet mit `Content-Type: application/json-patch+json`: ein Array von Operationen. Sie werden der Reihe nach auf den Eintrag angewendet, so wie GET ihn liefert, mit seinen Lazy-Feldern als Daten, jede Operation auf das Ergebnis der vorigen. Danach werden die geänderten Felder wie bei einem PUT validiert. Der Eintrag wird nur geändert, wenn jede Operation gelingt und das Ergebnis gültig ist. Schlägt eine davon fehl, wird nichts geändert. Eine einzelne Operation kann auch ohne das Array gesendet werden.
+
+| Operation | Member | Auf ein Feld | Auf einen Array-Eintrag |
+| --- | --- | --- | --- |
+| `add` | `path`, `value` | Setzt das Feld. Ein gesetztes Feld erhält den neuen Wert | Fügt den Wert am Index ein, die folgenden Einträge rücken nach hinten. `-` hängt ihn an |
+| `remove` | `path` | Entfernt den Wert des Felds | Entfernt den Eintrag, die folgenden Einträge rücken nach vorn |
+| `replace` | `path`, `value` | Ersetzt den Wert. Ein nicht gesetztes Feld wird gesetzt | Ersetzt den Eintrag. Der Eintrag muss existieren |
+| `move` | `from`, `path` | Verschiebt den Wert von `from` nach `path`: `remove` bei `from`, dann `add` bei `path` | Dasselbe mit Einträgen, auch in ein anderes Array |
+| `copy` | `from`, `path` | Kopiert den Wert von `from` nach `path` wie `add` | Dasselbe mit Einträgen, auch in ein anderes Array |
+| `test` | `path`, `value` | Prüft, ob der Wert gleich `value` ist, sonst liefert die Anfrage 409 | Dasselbe für einen Eintrag |
+
+`add` und `replace` unterscheiden sich nur bei Arrays: `add` fügt einen Eintrag ein, `replace` überschreibt einen. Bei einem Feld setzen beide den Wert, ob das Feld gesetzt ist oder nicht.
+
+#### Pfade
+
+`path` und `from` sind JSON Pointer ([RFC 6901](https://www.rfc-editor.org/rfc/rfc6901)), die Namen der Felder und die Indizes der Einträge, jeweils nach einem `/`:
+
+| Pfad | Zeigt auf |
+| --- | --- |
+| `/firstname` | das Feld `firstname` |
+| `/primary_number/sn` | das Member `sn` des Objekts `primary_number` |
+| `/allowed_clis` | das ganze Array `allowed_clis` |
+| `/allowed_clis/0` | den ersten Eintrag von `allowed_clis` |
+| `/allowed_clis/-` | die Position nach dem letzten Eintrag, nur mit `add` |
+| `/alias_numbers/0/sn` | das Member `sn` des ersten Eintrags von `alias_numbers` |
+| `/a~1b` | ein Feld namens `a/b`: `~1` steht für `/`, `~0` für `~` |
+
+Array-Indizes zählen ab 0 und werden ohne führende Nullen geschrieben. `add` nimmt 0 bis zur Länge des Arrays, die Länge hängt an wie `-`. Die anderen Operationen nehmen 0 bis Länge minus eins. Ein Index außerhalb dieser Grenzen, `-` mit einer anderen Operation als `add` und ein Pfad unterhalb eines Felds, das nicht existiert (`/company/name`, wenn `company` kein Objekt ist), liefern 409, ebenso ein `from`, das nicht existiert.
+
+Member, die RFC 6902 für eine Operation nicht definiert, werden mit 400 (`JSON_PATCH_MEMBER_UNKNOWN`) abgelehnt und nicht ignoriert, wie RFC 6902 es vorsieht. Ein Client, der `value` mit `remove` oder `mode` wie in API v1 schickt, erwartet eine andere Änderung, als die Operation vornimmt, und erhält statt dieser Änderung einen Fehler. Das einzige zusätzliche Member ist `value` bei `remove` in Preferences (siehe „Preferences“).
+
+#### Felder
+
+Die Beispiele ändern den Kundenkontakt 7 mit `PATCH /api/v2/customercontacts/7`. Gezeigt werden nur die Operationen. Ein nicht gesetztes Feld ist Teil des Eintrags mit dem Wert `null`, so wie GET ihn liefert: `test` mit `null` prüft, dass es nicht gesetzt ist, und `copy` von ihm kopiert `null`. Bei Preferences ist das anders, eine nicht gesetzte Preference ist nicht Teil davon (siehe „Preferences“).
+
+`replace` und `add` setzen ein Feld, ob es gesetzt ist oder nicht:
+
+```json
+[
+  {"op": "replace", "path": "/firstname", "value": "Alice"},
+  {"op": "add", "path": "/company", "value": "Example Ltd"}
+]
+```
+
+Werte haben den Typ des Felds: Strings in Anführungszeichen, Zahlen ohne, Booleans als `true` oder `false` (nicht `1` oder `0`). Ein Wert eines anderen Typs liefert 422:
+
+```json
+[{"op": "replace", "path": "/newsletter", "value": false}]
+```
+
+`remove` entfernt den Wert eines Felds, `null` mit `replace` oder `add` bewirkt dasselbe. Das Entfernen eines nicht gesetzten Felds ändert nichts. Ein erforderliches Feld kann weder entfernt noch auf `null` gesetzt werden, beides liefert 422:
+
+```json
+[
+  {"op": "remove", "path": "/company"},
+  {"op": "replace", "path": "/faxnumber", "value": null}
+]
+```
+
+`move` und `copy` übernehmen den Wert eines anderen Felds. `move` entfernt ihn dort:
+
+```json
+[
+  {"op": "move", "from": "/phonenumber", "path": "/mobilenumber"},
+  {"op": "copy", "from": "/mobilenumber", "path": "/faxnumber"}
+]
+```
+
+Felder, die der Eintrag nicht hat, und Felder, die nur gelesen werden können, wie `id` oder `create_timestamp`, liefern 422 bei jeder Operation, die sie ändert:
+
+```json
+{"pointer": "/nickname", "code": "whitelistValidation", "message": "property nickname should not exist"}
+```
+
+#### Objekte
+
+Ein Objekt wird als Ganzes ersetzt oder Member für Member mit einem längeren Pfad. Die Beispiele ändern den Subscriber 5 mit `PATCH /api/v2/subscribers/5`:
+
+```json
+[{"op": "replace", "path": "/primary_number", "value": {"cc": 43, "ac": "1", "sn": "234567"}}]
+```
+
+```json
+[
+  {"op": "test", "path": "/primary_number/cc", "value": 43},
+  {"op": "replace", "path": "/primary_number/sn", "value": "234568"}
+]
+```
+
+Member folgen den Regeln für Felder: `add` und `replace` setzen ein Member, `remove` entfernt es, wenn das Objekt gültig bleibt, ein unbekanntes Member liefert 422 (Pointer `/primary_number/foo`). Die `primary_number` eines Subscribers ist erforderlich, deshalb liefert das Entfernen von ihr oder einem ihrer erforderlichen Member 422. Ein Pfad unterhalb eines Members, das nicht existiert, z. B. `/primary_number/foo/bar`, liefert 409.
+
+#### Arrays
+
+Die Beispiele ändern die `allowed_clis` des Subscribers 5 mit `PATCH /api/v2/subscribers/5/preferences`, die anfangs `["4310*", "4320*", "4330*"]` sind. Jedes Beispiel geht von diesen Einträgen aus.
+
+`-` hängt einen Eintrag an, ein Index fügt ihn an dieser Position ein, und die folgenden Einträge rücken nach hinten:
+
+```json
+[{"op": "add", "path": "/allowed_clis/-", "value": "4340*"}]
+```
+
+`["4310*", "4320*", "4330*", "4340*"]`
+
+```json
+[{"op": "add", "path": "/allowed_clis/0", "value": "4300*"}]
+```
+
+`["4300*", "4310*", "4320*", "4330*"]`
+
+Mehrere Werte werden mit einem `add` je Wert angehängt. Sie werden in der Reihenfolge der Operationen hinzugefügt, alle oder keiner:
+
+```json
+[
+  {"op": "add", "path": "/allowed_clis/-", "value": "123"},
+  {"op": "add", "path": "/allowed_clis/-", "value": "456"}
+]
+```
+
+`["4310*", "4320*", "4330*", "123", "456"]`
+
+`remove` mit einem Index entfernt den Eintrag an dieser Position, `replace` mit einem Index überschreibt ihn. Der Eintrag muss existieren: `/allowed_clis/3` liefert hier 409.
+
+```json
+[{"op": "remove", "path": "/allowed_clis/0"}]
+```
+
+`["4320*", "4330*"]`
+
+```json
+[{"op": "replace", "path": "/allowed_clis/1", "value": "4321*"}]
+```
+
+`["4310*", "4321*", "4330*"]`
+
+Für den letzten Eintrag gibt es keinen Pointer: Entfernen Sie ihn über seinen Index und prüfen Sie vorher seinen Wert mit `test`. Hat sich die Liste inzwischen geändert, liefert die Anfrage 409 und entfernt nichts:
+
+```json
+[
+  {"op": "test", "path": "/allowed_clis/2", "value": "4330*"},
+  {"op": "remove", "path": "/allowed_clis/2"}
+]
+```
+
+In Preferences entfernt `remove` mit einem `value` Einträge nach ihrem Wert, wo immer sie stehen, und liefert 409, wenn einer davon nicht vorhanden ist (`PREFERENCE_VALUE_NOT_FOUND`):
+
+```json
+[{"op": "remove", "path": "/allowed_clis", "value": ["4310*", "4330*"]}]
+```
+
+`["4320*"]`
+
+Ohne Index setzen `replace` und `add` das ganze Array, und `remove` entfernt es. Ein leeres Array leert es:
+
+```json
+[{"op": "replace", "path": "/allowed_clis", "value": ["4350*", "4360*"]}]
+```
+
+```json
+[{"op": "replace", "path": "/allowed_clis", "value": []}]
+```
+
+```json
+[{"op": "remove", "path": "/allowed_clis"}]
+```
+
+`[]` nach jedem der letzten beiden. Bei Preferences bedeutet `remove` außerdem, dass wieder die nächste Ebene gilt (siehe „Preferences“).
+
+`move` bringt einen Eintrag an eine andere Position, auch in ein anderes Array, `copy` kopiert ihn. Mit Pfaden ohne Index verschieben oder kopieren sie das ganze Array:
+
+```json
+[
+  {"op": "move", "from": "/allowed_clis/2", "path": "/allowed_clis/0"},
+  {"op": "copy", "from": "/allowed_clis/0", "path": "/block_out_list/-"}
+]
+```
+
+`allowed_clis` `["4330*", "4310*", "4320*"]`, an `block_out_list` wird `"4330*"` angehängt.
+
+```json
+[{"op": "copy", "from": "/allowed_clis", "path": "/block_in_list"}]
+```
+
+`test` vergleicht einen Eintrag oder das ganze Array, so wie `inline` es liefert. Hier wird ein neuer Eintrag nur hinzugefügt, wenn niemand die Liste inzwischen geändert hat:
+
+```json
+[
+  {"op": "test", "path": "/allowed_clis", "value": ["4310*", "4320*", "4330*"]},
+  {"op": "add", "path": "/allowed_clis/-", "value": "4340*"}
+]
+```
+
+Arrays aus Objekten funktionieren genauso. Der Pfad eines Eintrags kann zu seinen Membern weitergehen:
+
+```http
+PATCH /api/v2/subscribers/5
+Content-Type: application/json-patch+json
+
+[
+  {"op": "add", "path": "/alias_numbers/-", "value": {"cc": 43, "ac": "1", "sn": "234599"}},
+  {"op": "replace", "path": "/alias_numbers/0/sn", "value": "234598"}
+]
+```
+
+Manche Arrays aus Objekten können nur als Ganzes gesendet werden, wie bei PUT, z. B. die `billing_profiles` eines Kunden. Hier setzt derselbe Patch `billing_profile_definition` auf `profiles`. Die angegebenen Profile ersetzen die künftigen und gelten ab ihrem `start`. Das aktuelle Profil bleibt:
+
+```http
+PATCH /api/v2/customers/3
+Content-Type: application/json-patch+json
+
+[
+  {"op": "add", "path": "/billing_profile_definition", "value": "profiles"},
+  {"op": "replace", "path": "/billing_profiles", "value": [
+    {"profile_id": 2, "start": "2027-12-01 00:00:00"},
+    {"profile_id": 3, "start": "2028-01-01 00:00:00"}
+  ]}
+]
+```
+
+#### Bedingte Änderungen
+
+`test` macht eine Änderung bedingt. Ist der Nachname nicht mehr Smith, liefert die Anfrage 409 und ändert nichts:
+
+```http
+PATCH /api/v2/customercontacts/7
+Content-Type: application/json-patch+json
+
+[
+  {"op": "test", "path": "/lastname", "value": "Smith"},
+  {"op": "replace", "path": "/lastname", "value": "Jones"},
+  {"op": "add", "path": "/company", "value": "Example Ltd"},
+  {"op": "remove", "path": "/faxnumber"}
+]
+```
+
+`test` mit `null` prüft, dass ein Feld nicht gesetzt ist. Jede Operation sieht das Ergebnis der vorigen, daher prüft ein `test` nach einer Änderung den geänderten Wert.
+
+#### `mode` aus API v1
+
+API v1 hängte mit `mode` ein ganzes Array in einer Operation an eine Liste an. In v2 liefert das 400 (`JSON_PATCH_MODE_UNSUPPORTED`):
+
+```json
+[{"op": "add", "path": "/allowed_clis", "value": ["123", "456"], "mode": "append"}]
+```
+
+RFC 6902 hat keine Operation, die mehrere Einträge auf einmal einfügt, und v2 fügt keine hinzu: generische JSON-Patch-Bibliotheken der Clients würden eine solche Operation anders lesen. Ein `add` mit `-` je Wert bewirkt dasselbe wie `mode: append`:
+
+```json
+[
+  {"op": "add", "path": "/allowed_clis/-", "value": "123"},
+  {"op": "add", "path": "/allowed_clis/-", "value": "456"}
+]
+```
+
+Das Ergebnis ist in jedem Fall dasselbe: die Operationen werden in ihrer Reihenfolge angewendet, jede auf das Ergebnis der vorigen, sodass `"123"` und `"456"` in dieser Reihenfolge am Ende der Liste landen, nach den Einträgen, die schon da waren. Sie werden in einer Transaktion angewendet: schlägt eine davon fehl, z. B. weil `"456"` schon in der Liste steht, wird keiner hinzugefügt. Andere Operationen derselben Anfrage können vor oder nach ihnen stehen. Um stattdessen die ganze Liste auf einmal zu setzen, verwenden Sie `replace` ohne Index.
+
+#### Fehler
+
+| Status | Wann | Pointer |
+| --- | --- | --- |
+| 400 | Der Body ist kein Array von Operationen, eine Operation ist unbekannt (`op`), ihr fehlt ein Member (`value`, `from`) oder sie hat eines, das RFC 6902 für sie nicht definiert, etwa `mode` (`INVALID_JSON_PATCH`) | in den Patch: `/0/op`, `/0/value`, `/0/mode` |
+| 409 | Ein `test` ist fehlgeschlagen, ein `path` oder `from` existiert nicht, ein Index liegt außerhalb der Grenzen (`JSON_PATCH_CONFLICT`), ein zu entfernender Wert ist nicht vorhanden (`PREFERENCE_VALUE_NOT_FOUND`) | in den Patch: `/1/value`, `/0/path`, `/1/from`, `/0/value/1` |
+| 422 | Der geänderte Eintrag ist ungültig: ein Wert des falschen Typs, ein unbekanntes oder schreibgeschütztes Feld, ein entferntes erforderliches Feld (`VALIDATION_FAILED` oder ein Code der Ressource wie `PREFERENCE_VALUE_INVALID`) | auf das Feld des Eintrags: `/newsletter`, `/primary_number/cc`, `/allowed_clis/3` |
+
+Die Pointer von 400- und 409-Fehlern zeigen in das Patch-Dokument, `/1/value` ist der `value` der zweiten Operation. Die von 422-Fehlern zeigen auf das Feld des Eintrags. Bei einem Bulk-PATCH beginnen sie mit der id: `/7/1/value`, `/7/newsletter`.
+
+```json
+{
+  "statusCode": 409,
+  "errorCode": "JSON_PATCH_CONFLICT",
+  "errors": [{"pointer": "/0/value", "code": "TEST_OPERATION_FAILED", "message": "test operation failed"}]
+}
+```
 
 ### Anfragelimits
 

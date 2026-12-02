@@ -3273,7 +3273,7 @@ IO.inspect(res.status)
 
 ### Modificar (PATCH)
 
-Cambia el apellido del contacto 7 con un JSON Patch.
+Cambia el apellido del contacto 7 con un JSON Patch. Las operaciones, ejemplos con objetos y listas, y los errores están en "JSON Patch" en Conceptos.
 
 ```shell Basic Auth
 # curl

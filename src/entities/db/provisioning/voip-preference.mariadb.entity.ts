@@ -1,17 +1,13 @@
-import {BaseEntity, Column, Entity, OneToMany, PrimaryGeneratedColumn} from 'typeorm'
+import {BaseEntity, Column, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn} from 'typeorm'
 
 import {VoipContractPreference} from './voip-contract-preference.mariadb.entity'
 import {VoipDomPreference} from './voip-dom-preference.mariadb.entity'
+import {VoipPreferenceGroup} from './voip-preference-group.mariadb.entity'
 import {VoipProfPreference} from './voip-prof-preference.mariadb.entity'
 import {VoipUsrPreference} from './voip-usr-preference.mariadb.entity'
 
-export enum DataType {
-    Boolean = 'boolean',
-    Int = 'int',
-    String = 'string',
-    Enum = 'enum',
-    Blob = 'blob',
-}
+import {internal} from '~/entities'
+import {PreferenceDataType} from '~/entities/internal/preference-definition.internal.entity'
 
 @Entity({
     name: 'voip_preferences',
@@ -57,67 +53,67 @@ export class VoipPreference extends BaseEntity {
         max_occur!: number
 
     @Column({
-        type: 'int',
+        type: 'boolean',
         nullable: false,
-        default: 0,
+        default: false,
     })
-        usr_pref!: number
+        usr_pref!: boolean
 
     @Column({
-        type: 'int',
+        type: 'boolean',
         nullable: false,
-        default: 0,
+        default: false,
     })
-        prof_pref!: number
+        prof_pref!: boolean
 
     @Column({
-        type: 'int',
+        type: 'boolean',
         nullable: false,
-        default: 0,
+        default: false,
     })
-        dom_pref!: number
+        dom_pref!: boolean
 
     @Column({
-        type: 'int',
+        type: 'boolean',
         nullable: false,
-        default: 0,
+        default: false,
     })
-        peer_pref!: number
+        peer_pref!: boolean
 
     @Column({
-        type: 'int',
+        type: 'boolean',
         nullable: false,
-        default: 0,
+        default: false,
     })
-        contract_pref!: number
+        contract_pref!: boolean
 
     @Column({
-        type: 'int',
+        type: 'boolean',
         nullable: false,
-        default: 0,
+        default: false,
     })
-        contract_location_pref!: number
+        contract_location_pref!: boolean
 
     @Column({
-        type: 'int',
+        type: 'boolean',
         nullable: false,
-        default: 0,
+        default: false,
     })
-        dev_pref!: number
+        dev_pref!: boolean
 
     @Column({
-        type: 'int',
+        type: 'boolean',
         nullable: false,
-        default: 0,
+        default: false,
     })
-        devprof_pref!: number
+        devprof_pref!: boolean
 
     @Column({
-        type: 'int',
+        type: 'boolean',
         nullable: false,
-        default: 0,
+        default: false,
     })
-        fielddev_pref!: number
+        fielddev_pref!: boolean
 
     @Column({
         type: 'timestamp',
@@ -135,25 +131,25 @@ export class VoipPreference extends BaseEntity {
         internal!: number
 
     @Column({
-        type: 'int',
+        type: 'boolean',
         nullable: false,
-        default: 0,
+        default: false,
     })
-        expose_to_customer!: number
+        expose_to_customer!: boolean
 
     @Column({
         type: 'enum',
-        enum: DataType,
+        enum: PreferenceDataType,
         nullable: true,
     })
-        data_type?: DataType
+        data_type?: PreferenceDataType
 
     @Column({
-        type: 'int',
+        type: 'boolean',
         nullable: false,
-        default: 0,
+        default: false,
     })
-        read_only!: number
+        read_only!: boolean
 
     @Column({
         type: 'text',
@@ -162,28 +158,25 @@ export class VoipPreference extends BaseEntity {
         description?: string
 
     @Column({
-        type: 'int',
-        unsigned: true,
+        type: 'boolean',
         nullable: false,
-        default: 0,
+        default: false,
     })
-        dynamic!: number
+        dynamic!: boolean
 
     @Column({
-        type: 'int',
-        unsigned: true,
+        type: 'boolean',
         nullable: false,
-        default: 0,
+        default: false,
     })
-        reseller_pref!: number
+        reseller_pref!: boolean
 
     @Column({
-        type: 'int',
-        unsigned: true,
+        type: 'boolean',
         nullable: false,
-        default: 0,
+        default: false,
     })
-        expose_to_subscriber!: number
+        expose_to_subscriber!: boolean
 
     @OneToMany(() => VoipContractPreference, voipContractPreference => voipContractPreference.attribute_id)
         voipContractPreference!: VoipContractPreference
@@ -196,4 +189,37 @@ export class VoipPreference extends BaseEntity {
 
     @OneToMany(() => VoipUsrPreference, voipUsrPreference => voipUsrPreference.attribute_id)
         voipUsrPreference!: VoipUsrPreference
+
+    @ManyToOne(() => VoipPreferenceGroup)
+    @JoinColumn({name: 'voip_preference_groups_id'})
+        group!: VoipPreferenceGroup
+
+    toInternal(): internal.PreferenceDefinition {
+        const entity = new internal.PreferenceDefinition()
+        entity.id = this.id
+        entity.attribute = this.attribute
+        entity.levels = {
+            subscriber: this.usr_pref,
+            subscriberProfile: this.prof_pref,
+            customer: this.contract_pref,
+            customerLocation: this.contract_location_pref,
+            domain: this.dom_pref,
+            reseller: this.reseller_pref,
+            peeringServer: this.peer_pref,
+            pbxDeviceModel: this.dev_pref,
+            pbxDeviceProfile: this.devprof_pref,
+            pbxFieldDevice: this.fielddev_pref,
+        }
+        entity.multiValue = this.max_occur != 1
+        // references are stored in rows of their own, the value is the id of the referenced resource
+        entity.reference = this.internal == -1
+        entity.dataType = entity.reference ? PreferenceDataType.Int : this.data_type
+        entity.readOnly = this.read_only
+        entity.label = this.label
+        entity.description = this.description ?? null
+        entity.group = this.group?.name
+        entity.exposeToCustomer = this.expose_to_customer
+        entity.exposeToSubscriber = this.expose_to_subscriber
+        return entity
+    }
 }

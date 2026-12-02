@@ -37,7 +37,7 @@
     },
     {
         "name": "Customer",
-        "description": "[/customers] Customer related routes including customer phonebook"
+        "description": "[/customers] Customer related routes including customer phonebook and preferences"
     },
     {
         "name": "CustomerContact",
@@ -53,7 +53,7 @@
     },
     {
         "name": "Domain",
-        "description": "[/domains] Domain entries that are used by subscribers and in calls"
+        "description": "[/domains] Domain entries that are used by subscribers and in calls, with their preferences"
     },
     {
         "name": "Fileshare",
@@ -89,7 +89,11 @@
     },
     {
         "name": "Peering",
-        "description": "[/peerings] Available Peering related routes including group rules, inbound rules, servers and the overview of the rules per server"
+        "description": "[/peerings] Available Peering related routes including group rules, inbound rules, servers and their preferences, and the overview of the rules per server"
+    },
+    {
+        "name": "PreferenceMeta",
+        "description": "[/preferences-meta] Definitions of the preferences of subscribers, customers, domains, resellers and peering servers"
     },
     {
         "name": "Product",
@@ -97,7 +101,7 @@
     },
     {
         "name": "Reseller",
-        "description": "[/resellers] Define platform resellers and their phonebook."
+        "description": "[/resellers] Define platform resellers, their phonebook and preferences."
     },
     {
         "name": "RewriteRule",
@@ -109,7 +113,7 @@
     },
     {
         "name": "Subscriber",
-        "description": "[/subscribers] Subscribers of customers (SIP and PBX accounts) with their numbers, PBX settings, journal and phonebook"
+        "description": "[/subscribers] Subscribers of customers (SIP and PBX accounts) with their numbers, PBX settings, journal, phonebook, preferences and effective preferences"
     },
     {
         "name": "SystemContact",

@@ -17,7 +17,7 @@ import {
     isErrorListException,
     mergeErrorListExceptions,
 } from '~/helpers/errors.helper'
-import {Operation, assertJsonPatch, normalisePatch} from '~/helpers/patch.helper'
+import {Operation, PatchMembers, assertJsonPatch, normalisePatch} from '~/helpers/patch.helper'
 import {checkWriteItemsLimit} from '~/helpers/request-limits.helper'
 import {createItemValidationPipe, validateItem} from '~/helpers/validate.helper'
 import {forEachYield, mapYield} from '~/helpers/yield.helper'
@@ -29,6 +29,8 @@ interface ParseIdDictionaryOptions extends Omit<
 > {
     items: Type<unknown>
     valueIsArray?: boolean
+    // PatchDto items: members allowed in addition to those of RFC 6902
+    patchMembers?: PatchMembers
 }
 
 /**
@@ -44,7 +46,7 @@ export class ParseIdDictionary implements PipeTransform {
         options: ParseIdDictionaryOptions,
     ) {
         this.options = options
-        const {items: _items, valueIsArray: _valueIsArray, ...validationOptions} = options
+        const {items: _items, valueIsArray: _valueIsArray, patchMembers: _patchMembers, ...validationOptions} = options
         this.validationPipe = createItemValidationPipe(validationOptions)
     }
 
@@ -66,7 +68,7 @@ export class ParseIdDictionary implements PipeTransform {
             }
             if (this.options.items == PatchDto) {
                 try {
-                    assertJsonPatch(item, pointer)
+                    assertJsonPatch(item, pointer, this.options.patchMembers)
                     dict[key] = normalisePatch(item as Operation[])
                 } catch (err) {
                     if (!isErrorListException(err))

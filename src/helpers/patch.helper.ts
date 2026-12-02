@@ -2,8 +2,11 @@ import {ValidationError} from 'class-validator'
 import * as core from 'fast-json-patch'
 
 import {
+    ErrorEntry,
     ErrorListException,
+    InvalidJsonPatchException,
     ValidationFailedException,
+    errorMessage,
     escapePointerToken,
     formatValidationErrors,
     isErrorListException,
@@ -32,53 +35,90 @@ export function validate<T>(sequence: core.Operation | core.Operation[], documen
 }
 
 /**
- * Throws INVALID_JSON_PATCH (400) if the patch document is not well-formed (RFC 6902)
+ * Members a JSON Patch operation may have besides `op` and `path`, by operation
+ */
+export type PatchMembers = Partial<Record<core.Operation['op'], string[]>>
+
+// RFC 6902 section 4
+const PATCH_MEMBERS: PatchMembers = {
+    add: ['value'],
+    remove: [],
+    replace: ['value'],
+    move: ['from'],
+    copy: ['from'],
+    test: ['value'],
+}
+
+/**
+ * Throws INVALID_JSON_PATCH (400) if the patch document is not well-formed (RFC 6902) or an operation has a member
+ * RFC 6902 doesn't define for it. Such members are rejected, not ignored: a client sending one (`mode`, `value` on
+ * `remove`) expects a different change than the operation makes.
  * @param patch operations
  * @param base pointer of the patch document in the request body
+ * @param extraMembers members allowed in addition, e.g. `value` on `remove` for preferences
  */
-export function assertJsonPatch(patch: unknown, base = ''): void {
-    if (!Array.isArray(patch)) {
-        const err = validate(patch as core.Operation)
-        if (err)
-            throw jsonPatchException(err, 0, base)
-        return
-    }
+export function assertJsonPatch(patch: unknown, base = '', extraMembers: PatchMembers = {}): void {
+    const operations: unknown[] = Array.isArray(patch) ? patch : [patch]
     const errors: ErrorListException[] = []
-    patch.forEach((op, index) => {
-        const err = core.validate([op])
+    operations.forEach((op, index) => {
+        const err = core.validate([op as core.Operation])
         if (err)
             errors.push(jsonPatchException(err, index, base))
+        const memberErrors = unknownMemberErrors(op, index, base, extraMembers)
+        if (memberErrors.length)
+            errors.push(new InvalidJsonPatchException(memberErrors))
     })
     if (errors.length)
         throw mergeErrorListExceptions(errors)
 }
 
-// a replace or remove of a field missing in the request dto (unset optional field) is not a conflict
-const lenientValidator: core.Validator<unknown> = (operation, index, document, existingPath) => {
+function unknownMemberErrors(op: unknown, index: number, base: string, extraMembers: PatchMembers): ErrorEntry[] {
+    if (typeof op != 'object' || op == null || !('op' in op) || typeof op.op != 'string' || !Object.hasOwn(PATCH_MEMBERS, op.op))
+        return []
+    const name = op.op as core.Operation['op']
+    const defined = ['op', 'path', ...PATCH_MEMBERS[name], ...extraMembers[name] ?? []]
+    return Object.keys(op).filter(member => !defined.includes(member)).map(member => {
+        const error = member == 'mode'
+            ? errorMessage('JSON_PATCH_MODE_UNSUPPORTED', {path: (op as core.Operation).path})
+            : errorMessage('JSON_PATCH_MEMBER_UNKNOWN', {member, op: name})
+        return {pointer: `${base}/${index}/${escapePointerToken(member)}`, code: error.errorCode, message: error.message}
+    })
+}
+
+// replace and remove of a missing object member (an unset optional field) pass, of a missing array element they fail
+const optionalFieldValidator: core.Validator<unknown> = (operation, index, document, existingPath) => {
     if ((operation.op == 'replace' || operation.op == 'remove')
-        && operation.path.split('/').length == existingPath.split('/').length + 1)
+        && operation.path.split('/').length == existingPath.split('/').length + 1
+        && !Array.isArray(core.getValueByPointer(document, existingPath)))
         return
     core.validator(operation, index, document, existingPath)
 }
 
 /**
- * Applies the patch operation by operation; failing operations (test, unresolvable paths) return
- * JSON_PATCH_CONFLICT (409) with a pointer into the patch document
+ * Applies one operation. A failing one (test, unresolvable path) throws JSON_PATCH_CONFLICT (409) with a pointer
+ * into the patch document.
+ * @param index index of the operation in the patch document
+ * @param base pointer of the patch document in the request body
  */
+export function applyPatchOperation<T>(document: T, op: core.Operation, index: number, base: string): T {
+    try {
+        return core.applyOperation<T>(document, op, optionalFieldValidator as core.Validator<T>, true, true, index).newDocument
+    } catch (err) {
+        if (err instanceof core.JsonPatchError)
+            throw jsonPatchException(err, index, base)
+        throw err
+    }
+}
+
 function applyToDocument<T>(document: T, patch: core.Operation[], base: string): T {
     patch.forEach((op, index) => {
-        try {
-            document = core.applyOperation<T>(document, op, lenientValidator as core.Validator<T>, true, true, index).newDocument
-        } catch (err) {
-            if (err instanceof core.JsonPatchError)
-                throw jsonPatchException(err, index, base)
-            throw err
-        }
+        document = applyPatchOperation(document, op, index, base)
     })
     return document
 }
 
-function topLevelKey(path: string): string {
+// the attribute a JSON pointer starts with, `/a~1b/0` -> `a/b`
+export function topLevelKey(path: string): string {
     return path?.split('/')[1]?.replace(/~1/g, '/').replace(/~0/g, '~')
 }
 

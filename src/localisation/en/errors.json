@@ -425,6 +425,9 @@
   "INVALID_BOOLEAN": {
     "message": "must be true or false"
   },
+  "INVALID_ENUM_VALUE": {
+    "message": "must be one of {values}"
+  },
   "INVALID_TIMEZONE_NAME": {
     "message": "must be an IANA time zone name (e.g. Europe/Vienna) or null"
   },
@@ -481,5 +484,41 @@
   },
   "CALENDAR_UNKNOWN_TIMEZONE": {
     "message": "Unknown timezone '{tzid}' in {property} (event {event})"
+  },
+  "PREFERENCE_UNKNOWN": {
+    "message": "Unknown preference {attribute}"
+  },
+  "PREFERENCE_READ_ONLY": {
+    "message": "Preference {attribute} is read-only"
+  },
+  "PREFERENCE_VALUE_INVALID": {
+    "message": "Invalid value for {attribute}, expected {expected}"
+  },
+  "PREFERENCE_VALUE_DUPLICATE": {
+    "message": "Value {value} is in {attribute} more than once"
+  },
+  "PREFERENCE_REFERENCE_NOT_FOUND": {
+    "message": "No {target} with id {id} for preference {attribute}"
+  },
+  "PREFERENCE_OWNER_ID_MISMATCH": {
+    "message": "{field} must be {id}, the id the preferences are written to"
+  },
+  "PREFERENCES_INVALID": {
+    "message": "The preferences must be a JSON object with the preference names as keys"
+  },
+  "PREFERENCE_VALUE_WITHOUT_ATTRIBUTE": {
+    "message": "value can only be used together with attribute"
+  },
+  "PREFERENCE_VALUE_NOT_FOUND": {
+    "message": "Value {value} is not in {attribute}"
+  },
+  "JSON_PATCH_MEMBER_UNKNOWN": {
+    "message": "Member {member} is not defined for the {op} operation"
+  },
+  "JSON_PATCH_MODE_UNSUPPORTED": {
+    "message": "Member mode is not supported, append to a list with add and the path {path}/-"
+  },
+  "PREFERENCE_CLI_NOT_OWN_NUMBER": {
+    "message": "cli must be a number of a subscriber of the same customer"
   }
 }

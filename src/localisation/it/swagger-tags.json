@@ -37,7 +37,7 @@
     },
     {
         "name": "Customer",
-        "description": "[/customers] Route relative ai clienti, inclusa la rubrica del cliente"
+        "description": "[/customers] Route relative ai clienti, incluse la rubrica del cliente e le preferenze"
     },
     {
         "name": "CustomerContact",
@@ -53,7 +53,7 @@
     },
     {
         "name": "Domain",
-        "description": "[/domains] Domini usati dagli abbonati e nelle chiamate"
+        "description": "[/domains] Domini usati dagli abbonati e nelle chiamate, con le loro preferenze"
     },
     {
         "name": "Fileshare",
@@ -89,7 +89,11 @@
     },
     {
         "name": "Peering",
-        "description": "[/peerings] Route disponibili relative al peering, incluse regole dei gruppi, regole in ingresso, server e la panoramica delle regole per server"
+        "description": "[/peerings] Route disponibili relative al peering, incluse regole dei gruppi, regole in ingresso, server e le relative preferenze e la panoramica delle regole per server"
+    },
+    {
+        "name": "PreferenceMeta",
+        "description": "[/preferences-meta] Definizioni delle preferenze di abbonati, clienti, domini, rivenditori e server di peering"
     },
     {
         "name": "Product",
@@ -97,7 +101,7 @@
     },
     {
         "name": "Reseller",
-        "description": "[/resellers] Definire i reseller della piattaforma e la relativa rubrica."
+        "description": "[/resellers] Definire i reseller della piattaforma la relativa rubrica e le relative preferenze."
     },
     {
         "name": "RewriteRule",
@@ -109,7 +113,7 @@
     },
     {
         "name": "Subscriber",
-        "description": "[/subscribers] Abbonati dei clienti (account SIP e PBX) con i loro numeri, impostazioni PBX, registro e rubrica"
+        "description": "[/subscribers] Abbonati dei clienti (account SIP e PBX) con i loro numeri, impostazioni PBX, registro, rubrica, preferenze e preferenze effettive"
     },
     {
         "name": "SystemContact",

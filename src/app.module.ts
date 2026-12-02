@@ -37,8 +37,10 @@ import {CustomerContactModule} from './api/customercontacts/customer-contact.mod
 import {CustomerBalanceModule} from './api/customers/balances/balance.module'
 import {CustomerModule} from './api/customers/customer.module'
 import {CustomerPhonebookModule} from './api/customers/phonebook/phonebook.module'
+import {CustomerPreferenceModule} from './api/customers/preferences/preference.module'
 import {CustomerSpeedDialModule} from './api/customerspeeddials/customer-speed-dial.module'
 import {DomainModule} from './api/domains/domain.module'
+import {DomainPreferenceModule} from './api/domains/preferences/preference.module'
 import {FileshareModule} from './api/fileshare/fileshare.module'
 import {HeaderManipulationModule} from './api/header-manipulations/header-manipulation.module'
 import {HeaderManipulationRuleActionModule} from './api/header-manipulations/sets/rules/actions/action.module'
@@ -60,19 +62,24 @@ import {PbxUserModule} from './api/pbx/users/user.module'
 import {PeeringGroupModule} from './api/peerings/groups/group.module'
 import {PeeringInboundRuleModule} from './api/peerings/groups/inbound-rules/inbound-rule.module'
 import {PeeringRuleModule} from './api/peerings/groups/rules/rule.module'
+import {PeeringServerPreferenceModule} from './api/peerings/groups/servers/preferences/preference.module'
 import {PeeringGroupServerModule} from './api/peerings/groups/servers/server.module'
 import {PeeringInboundRuleOverviewModule} from './api/peerings/overview/inbound-rules/inbound-rule.module'
 import {PeeringOverviewModule} from './api/peerings/overview/overview.module'
 import {PeeringRuleOverviewModule} from './api/peerings/overview/rules/rule.module'
 import {PeeringModule} from './api/peerings/peering.module'
+import {PreferenceMetaModule} from './api/preferences-meta/preference-meta.module'
 import {ProductModule} from './api/products/product.module'
 import {ResellerPhonebookModule} from './api/resellers/phonebook/phonebook.module'
+import {ResellerPreferenceModule} from './api/resellers/preferences/preference.module'
 import {ResellerModule} from './api/resellers/reseller.module'
 import {RewriteRuleModule as RewriteModule} from './api/rewrite-rules/rewrite-rule.module'
 import {RewriteRuleModule} from './api/rewrite-rules/sets/rules/rule.module'
 import {RewriteRuleSetModule} from './api/rewrite-rules/sets/set.module'
 import {StatisticsModule} from './api/statistics/statistics.module'
+import {SubscriberEffectivePreferenceModule} from './api/subscribers/effective-preferences/effective-preference.module'
 import {SubscriberPhonebookModule} from './api/subscribers/phonebook/phonebook.module'
+import {SubscriberPreferenceModule} from './api/subscribers/preferences/preference.module'
 import {SubscriberModule} from './api/subscribers/subscriber.module'
 import {SystemContactModule} from './api/systemcontacts/system-contact.module'
 import {InvoiceTemplateModule} from './api/templates/invoices/invoice.module'
@@ -144,10 +151,13 @@ let modulesImport: Array<Type<unknown> | DynamicModule | Promise<DynamicModule> 
     ContractModule,
     CustomerBalanceModule,
     CustomerPhonebookModule,
+    CustomerPreferenceModule,
     CustomerModule,
     CustomerContactModule,
     CustomerSpeedDialModule,
     DatabaseModule,
+    PreferenceMetaModule,
+    DomainPreferenceModule,
     DomainModule,
     FileshareModule,
     NCOSLevelModule,
@@ -169,6 +179,7 @@ let modulesImport: Array<Type<unknown> | DynamicModule | Promise<DynamicModule> 
     PbxGroupMemberModule,
     PbxGroupModule,
     PeeringModule,
+    PeeringServerPreferenceModule,
     PeeringGroupServerModule,
     PeeringInboundRuleModule,
     PeeringInboundRuleOverviewModule,
@@ -179,12 +190,15 @@ let modulesImport: Array<Type<unknown> | DynamicModule | Promise<DynamicModule> 
     ProductModule,
     RedisModule,
     ResellerPhonebookModule,
+    ResellerPreferenceModule,
     ResellerModule,
     RewriteModule,
     RewriteRuleModule,
     RewriteRuleSetModule,
     StatisticsModule,
     SubscriberPhonebookModule,
+    SubscriberPreferenceModule,
+    SubscriberEffectivePreferenceModule,
     SubscriberModule,
     SystemContactModule,
     TemplateModule,

@@ -1,8 +1,7 @@
 import {ApiHideProperty, ApiPropertyOptional} from '@nestjs/swagger'
 
-import {conditionFilter} from './subscriber-search.dto'
-
 import {InvalidParameterException, errorMessage} from '~/helpers/errors.helper'
+import {conditionFilter} from '~/helpers/query-builder.helper'
 import {SearchLogic} from '~/helpers/search-logic.helper'
 
 const devIdFilter = {

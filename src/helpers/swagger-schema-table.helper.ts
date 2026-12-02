@@ -1,7 +1,9 @@
+import {EXPAND_SUFFIX} from '~/decorators/expand.decorator'
+
 // the Schema tab of request bodies and responses as one flat table of the fields instead of swagger ui's model
 // tree: nested objects as dotted paths (primary_number.cc), arrays with [] (alias_numbers[].cc). The items of a
 // collection, of the answer of a POST and of a body keyed by id get a table of their own after the envelope.
-// The Schema tab comes first and is shown by default. A swagger ui plugin (window.ngcpSchemaTablePlugin), registered
+// The Schema tab comes first and is shown by default; the example values leave out the expand fields. A swagger ui plugin (window.ngcpSchemaTablePlugin), registered
 // by pageInitJs in swagger.helper.ts; it reads the unresolved document, which keeps the names of the referenced
 // schemas
 export const swaggerSchemaTableJs = `
@@ -52,7 +54,8 @@ export const swaggerSchemaTableJs = `
     function details(schema) {
         const value = v => typeof v == 'string' ? v : JSON.stringify(v)
         const parts = schema.description ? [schema.description.replace(/\\.$/, '')] : []
-        const values = (schema.enum || []).filter(v => v !== null)
+        // a named enum (a reference) has its values in the referenced schema
+        const values = (schema.enum || resolve(schema).enum || []).filter(v => v !== null)
         if (values.length)
             parts.push(format('schemaOneOf', {values: values.map(value).join(', ')}))
         if (schema.default !== undefined && schema.default !== '')
@@ -68,6 +71,19 @@ export const swaggerSchemaTableJs = `
 
     const row = (field, schema, required) => ({field, type: typeLabel(schema), required, details: details(schema)})
 
+    // a reference schema of a lazy field (LazyFieldLink, a blob reference) named by its type, link or blob
+    function referenceType(schema) {
+        const type = (resolve(schema).properties || {}).type
+        return type && type.enum && type.enum.length == 1 ? type.enum[0] : shortName(named(schema))
+    }
+
+    // the values of an object keyed at runtime (x-ngcp-key, e.g. the attributes of preferences); the references
+    // among them are named by their type
+    function additionalPropertiesRow(prefix, schema, values) {
+        const type = (values.oneOf || [values]).map(value => named(value) ? referenceType(value) : value.type).join('|')
+        return {field: prefix + '<' + schema['x-ngcp-key'] + '>', type, required: false, details: details(values)}
+    }
+
     // the fields of an object, nested objects and arrays of objects below their field; references already on the
     // path are not unfolded again (cycles), resolved expand fields are other resources and named by type only
     function fieldRows(schema, prefix, depth, seen, rows) {
@@ -77,6 +93,9 @@ export const swaggerSchemaTableJs = `
             if (depth < MAX_DEPTH && !key.endsWith('_expand'))
                 nestedRows(property, prefix + key, depth + 1, seen, rows)
         }
+        const values = schema.additionalProperties
+        if (schema.properties && values && typeof values == 'object')
+            rows.push(additionalPropertiesRow(prefix, schema, values))
         return rows
     }
 
@@ -215,7 +234,30 @@ export const swaggerSchemaTableJs = `
         )
     }
 
+    // the schema without the resolved expand fields (<field>_expand): they are only returned with expand, so the
+    // example values leave them out
+    function withoutExpandFields(schema) {
+        if (Array.isArray(schema))
+            return schema.map(withoutExpandFields)
+        if (!schema || typeof schema != 'object')
+            return schema
+        const copy = {}
+        for (const [key, value] of Object.entries(schema)) {
+            copy[key] = key == 'properties' && value && typeof value == 'object'
+                ? Object.fromEntries(Object.entries(value)
+                    .filter(([name]) => !name.endsWith('${EXPAND_SUFFIX}'))
+                    .map(([name, property]) => [name, withoutExpandFields(property)]))
+                : withoutExpandFields(value)
+        }
+        return copy
+    }
+
     window.ngcpSchemaTablePlugin = system => ({
+        afterLoad(loaded) {
+            const getSampleSchema = loaded.fn.getSampleSchema
+            loaded.fn.getSampleSchema = (schema, ...args) =>
+                getSampleSchema(withoutExpandFields(schema && schema.toJS ? schema.toJS() : schema), ...args)
+        },
         components: {
             modelExample: props => modelExample(system, props),
         },
@@ -271,4 +313,15 @@ html.dark-mode .swagger-ui .ngcp-schema-table tbody tr:hover { background: rgba(
 html.dark-mode .swagger-ui .ngcp-schema-path { color: #8b949e }
 html.dark-mode .swagger-ui .ngcp-schema-type { color: #d2a8ff }
 html.dark-mode .swagger-ui .ngcp-schema-req { color: #ff7b72 }
+.swagger-ui .model-example ul.tab { display: inline-flex; margin: 6px 0 10px; padding: 2px; border: 1px solid rgba(59, 65, 81, .3);
+    border-radius: 6px; background: rgba(59, 65, 81, .05) }
+.swagger-ui .model-example ul.tab li.tabitem { margin: 0; padding: 0; min-width: 0; font-size: 12px }
+.swagger-ui .model-example ul.tab li.tabitem::after { content: none }
+.swagger-ui .model-example ul.tab li.tabitem button.tablinks { padding: 4px 14px; border: 0; border-radius: 4px; background: none;
+    color: #3b4151; font-size: 12px; font-weight: 600; cursor: pointer }
+.swagger-ui .model-example ul.tab li.tabitem button.tablinks:hover { background: rgba(73, 204, 144, .15) }
+.swagger-ui .model-example ul.tab li.tabitem.active button.tablinks { background: #49cc90; color: #fff }
+html.dark-mode .swagger-ui .model-example ul.tab { border-color: #4a525c; background: #1f2329 }
+html.dark-mode .swagger-ui .model-example ul.tab li.tabitem button.tablinks { color: #e3e6ea }
+html.dark-mode .swagger-ui .model-example ul.tab li.tabitem.active button.tablinks { background: #49cc90; color: #1f2329 }
 `
