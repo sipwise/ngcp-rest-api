@@ -373,6 +373,14 @@ describe('Time Set Event', () => {
                 ['bymonth without freq', {start: '2031-03-03 09:00:00', bymonth: '1'}, '/bymonth'],
                 ['bysetpos without freq', {start: '2031-03-03 09:00:00', bysetpos: '1'}, '/bysetpos'],
                 ['wkst without freq', {start: '2031-03-03 09:00:00', wkst: 'MO'}, '/wkst'],
+                ['byweekno with freq monthly', {start: '2031-03-03 09:00:00', freq: 'monthly', byweekno: '1'}, '/byweekno'],
+                ['byyearday with freq daily', {start: '2031-03-03 09:00:00', freq: 'daily', byyearday: '1'}, '/byyearday'],
+                ['byyearday with freq weekly', {start: '2031-03-03 09:00:00', freq: 'weekly', byyearday: '1'}, '/byyearday'],
+                ['byyearday with freq monthly', {start: '2031-03-03 09:00:00', freq: 'monthly', byyearday: '1'}, '/byyearday'],
+                ['bymonthday with freq weekly', {start: '2031-03-03 09:00:00', freq: 'weekly', bymonthday: '1'}, '/bymonthday'],
+                ['a byday ordinal with freq weekly', {start: '2031-03-03 09:00:00', freq: 'weekly', byday: 'MO,-1FR'}, '/byday'],
+                ['a byday ordinal with freq yearly and byweekno', {start: '2031-03-03 09:00:00', freq: 'yearly', byweekno: '1', byday: '1MO'}, '/byday'],
+                ['bysetpos without another by... field', {start: '2031-03-03 09:00:00', freq: 'monthly', bysetpos: '1'}, '/bysetpos'],
                 ['an invalid freq', {start: '2031-03-03 09:00:00', freq: 'sometimes'}, '/freq'],
                 ['an uppercase freq', {start: '2031-03-03 09:00:00', freq: 'DAILY'}, '/freq'],
                 ['an invalid wkst', {start: '2031-03-03 09:00:00', ...recurring, wkst: 'XX'}, '/wkst'],
@@ -419,12 +427,19 @@ describe('Time Set Event', () => {
                     byhour: '0,23',
                     bymonthday: '-31,31',
                     byyearday: '-366,366',
-                    byweekno: '-53,53',
                     bymonth: '1,12',
                     bysetpos: '-366,366',
                     byday: '-53MO,53SU,SA',
                 })
                 expect(created.id).toBeDefined()
+                const byWeek = await createEvent(setA, {start: '2031-03-03 09:00:00', freq: 'yearly', byweekno: '-53,53', byday: 'SA'})
+                expect(byWeek.id).toBeDefined()
+            })
+            it('accepts byday ordinals with freq monthly and bysetpos with another by... field', async () => {
+                const created = await createEvent(setA, {start: '2031-03-03 09:00:00', freq: 'monthly', byday: 'MO,TU,WE,TH,FR', bysetpos: '-1'})
+                expect(created.id).toBeDefined()
+                const ordinal = await createEvent(setA, {start: '2031-03-03 09:00:00', freq: 'monthly', byday: '1MO,-1FR'})
+                expect(ordinal.id).toBeDefined()
             })
         })
 
@@ -633,6 +648,12 @@ describe('Time Set Event', () => {
                 const response = await patch(`/api/time-sets/events/${eventId}`, [{op: 'remove', path: '/count'}])
                 expect(response.status).toEqual(200)
                 expect(response.body.count).toBeNull()
+            })
+            it('fails a byday ordinal on the stored weekly event', async () => {
+                const response = await patch(`/api/time-sets/events/${eventId}`, [{op: 'replace', path: '/byday', value: '1MO'}])
+                expect(response.status).toEqual(422)
+                expect(response.body.errorCode).toEqual('EVENT_BYDAY_ORDINAL')
+                expect(pointers(response)).toEqual(['/byday'])
             })
             it('fails removing freq while recurrence fields remain', async () => {
                 const response = await patch(`/api/time-sets/events/${eventId}`, [{op: 'remove', path: '/freq'}])

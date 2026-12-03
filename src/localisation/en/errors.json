@@ -461,6 +461,21 @@
   "EVENT_REQUIRES_FREQ": {
     "message": "{field} requires freq"
   },
+  "EVENT_BYWEEKNO_FREQ": {
+    "message": "byweekno requires freq yearly"
+  },
+  "EVENT_BYYEARDAY_FREQ": {
+    "message": "byyearday is not allowed with freq daily, weekly or monthly"
+  },
+  "EVENT_BYMONTHDAY_FREQ": {
+    "message": "bymonthday is not allowed with freq weekly"
+  },
+  "EVENT_BYDAY_ORDINAL": {
+    "message": "weekdays with an ordinal in byday (e.g. 1MO, -1FR) require freq monthly, or freq yearly without byweekno"
+  },
+  "EVENT_BYSETPOS_ALONE": {
+    "message": "bysetpos requires another by... field (bysecond, byminute, byhour, byday, bymonthday, byyearday, byweekno or bymonth)"
+  },
   "INVALID_BY_LIST": {
     "message": "must be a comma-separated list of integers {range}"
   },

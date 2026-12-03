@@ -1,6 +1,7 @@
 import {ValidateBy, ValidationArguments} from 'class-validator'
 
 import {internal} from '~/entities'
+import {TimeSetEventFreq} from '~/entities/internal/time-set-event.internal.entity'
 import {errorMessage} from '~/helpers/errors.helper'
 
 export const weekdays = [
@@ -38,9 +39,28 @@ const recurrenceFields: (keyof EventRuleFields)[] = [
     'wkst',
 ]
 
+const byFields: (keyof EventRuleFields)[] = [
+    'bysecond',
+    'byminute',
+    'byhour',
+    'byday',
+    'bymonthday',
+    'byyearday',
+    'byweekno',
+    'bymonth',
+]
+
 export interface EventRuleViolation {
     field: string
-    key: 'EVENT_END_AND_DURATION' | 'EVENT_END_BEFORE_START' | 'EVENT_UNTIL_AND_COUNT' | 'EVENT_REQUIRES_FREQ'
+    key: 'EVENT_END_AND_DURATION'
+        | 'EVENT_END_BEFORE_START'
+        | 'EVENT_UNTIL_AND_COUNT'
+        | 'EVENT_REQUIRES_FREQ'
+        | 'EVENT_BYWEEKNO_FREQ'
+        | 'EVENT_BYYEARDAY_FREQ'
+        | 'EVENT_BYMONTHDAY_FREQ'
+        | 'EVENT_BYDAY_ORDINAL'
+        | 'EVENT_BYSETPOS_ALONE'
 }
 
 /**
@@ -60,7 +80,33 @@ export function eventRuleViolations(event: EventRuleFields): EventRuleViolation[
             if (event[field] != null)
                 violations.push({field, key: 'EVENT_REQUIRES_FREQ'})
         }
+    } else {
+        violations.push(...recurrenceRuleViolations(event))
     }
+    return violations
+}
+
+/**
+ * The combinations of freq and the by... fields that RFC 5545 (3.3.10) forbids; call routing never matches
+ * an event whose rule has one of the first three
+ */
+function recurrenceRuleViolations(event: EventRuleFields): EventRuleViolation[] {
+    const {freq} = event
+    const isYearly = freq == TimeSetEventFreq.Yearly
+    const violations: EventRuleViolation[] = []
+    if (event.byweekno != null && !isYearly)
+        violations.push({field: 'byweekno', key: 'EVENT_BYWEEKNO_FREQ'})
+    if (event.byyearday != null && (freq == TimeSetEventFreq.Daily || freq == TimeSetEventFreq.Weekly || freq == TimeSetEventFreq.Monthly))
+        violations.push({field: 'byyearday', key: 'EVENT_BYYEARDAY_FREQ'})
+    if (event.bymonthday != null && freq == TimeSetEventFreq.Weekly)
+        violations.push({field: 'bymonthday', key: 'EVENT_BYMONTHDAY_FREQ'})
+    // only the ordinals of byday have digits
+    const hasOrdinals = /\d/.test(event.byday ?? '')
+    const allowsOrdinals = freq == TimeSetEventFreq.Monthly || isYearly && event.byweekno == null
+    if (hasOrdinals && !allowsOrdinals)
+        violations.push({field: 'byday', key: 'EVENT_BYDAY_ORDINAL'})
+    if (event.bysetpos != null && byFields.every(field => event[field] == null))
+        violations.push({field: 'bysetpos', key: 'EVENT_BYSETPOS_ALONE'})
     return violations
 }
 

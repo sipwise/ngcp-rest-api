@@ -340,6 +340,16 @@ describe('Time Set', () => {
                 expect(response.status).toEqual(422)
                 expect(pointers(response)).toEqual(['/1/events/0/byday'])
             })
+            it('points to an embedded by... field that freq forbids', async () => {
+                const response = await send('post', '/api/time-sets', {
+                    name: name('byfreq'),
+                    reseller_id: resellerA,
+                    events: [dayEvent('ok'), {...dayEvent('byfreq'), freq: 'monthly', byweekno: '1'}],
+                })
+                expect(response.status).toEqual(422)
+                expect(response.body.errorCode).toEqual('EVENT_BYWEEKNO_FREQ')
+                expect(pointers(response)).toEqual(['/events/1/byweekno'])
+            })
         })
 
         describe('GET', () => {
@@ -813,6 +823,13 @@ describe('Time Set', () => {
                 expect(pointers(response)).toEqual(['/events/1/bysetpos'])
                 expect(await createdByUpload(setName)).toEqual(0)
             })
+            it('rejects an event rule that RFC 5545 forbids', async () => {
+                const setName = name('rfcrule')
+                const response = await upload('post', '/api/time-sets', calendar([], dayLines('ok'), ['DTSTART:20310303T080000', 'RRULE:FREQ=WEEKLY;BYMONTHDAY=1']), {reseller_id: `${resellerA}`, name: setName})
+                expect(response.status).toEqual(422)
+                expect(pointers(response)).toEqual(['/events/1/bymonthday'])
+                expect(await createdByUpload(setName)).toEqual(0)
+            })
             it('fails a name used by another time set', async () => {
                 const response = await upload('post', '/api/time-sets', calendar([], dayLines('x')), {reseller_id: `${resellerA}`, name: name('upload')})
                 expect(response.status).toEqual(422)
@@ -900,7 +917,7 @@ describe('Time Set', () => {
                 withEvents = await createSet({
                     name: `ts dl.x-y ${suffix}`,
                     reseller_id: resellerA,
-                    events: [dayEvent('first'), {start: '2031-03-04 08:00:00', freq: 'weekly', byday: 'MO,-1FR', wkst: 'MO', count: 3}],
+                    events: [dayEvent('first'), {start: '2031-03-04 08:00:00', freq: 'weekly', byday: 'MO,FR', wkst: 'MO', count: 3}],
                 })
                 withoutEvents = await createSet({name: name('dlempty'), reseller_id: resellerA})
             })
@@ -955,7 +972,7 @@ describe('Time Set', () => {
                     reseller_id: resellerA,
                     events: [
                         dayEvent('rt1'),
-                        {start: '2031-03-04 08:00:00', duration: 'PT2H30M', freq: 'weekly', interval: 2, count: 5, byday: 'MO,-1FR', wkst: 'MO', comment: 'rt2'},
+                        {start: '2031-03-04 08:00:00', duration: 'PT2H30M', freq: 'weekly', interval: 2, count: 5, byday: 'MO,FR', wkst: 'MO', comment: 'rt2'},
                         {start: '2031-03-05 08:00:00', freq: 'monthly', until: '2031-12-31 23:59:59', bymonthday: '1,15', bymonth: '1,2,3', byhour: '9', byminute: '0,30', bysecond: '0', comment: 'rt3'},
                         {start: '2031-03-06 08:00:00', freq: 'yearly', byyearday: '1,100', byweekno: '1,26', bysetpos: '1,-1', comment: 'rt4'},
                         {start: '2031-03-07 08:00:00'},

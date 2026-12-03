@@ -127,6 +127,27 @@ describe('TimeSetEventService', () => {
             expect(errorEntries(err)).toStrictEqual([['/1/byday', 'EVENT_REQUIRES_FREQ']])
         })
 
+        it('rejects the combinations of freq and the by... fields that RFC 5545 forbids', async () => {
+            const sr = makeSr([{}, {}, {}, {}, {}, {}, {}])
+            const err = await failure(service.create([
+                makeEvent(1, {freq: TimeSetEventFreq.Monthly, byweekno: '1'}),
+                makeEvent(1, {freq: TimeSetEventFreq.Weekly, byyearday: '1'}),
+                makeEvent(1, {freq: TimeSetEventFreq.Weekly, bymonthday: '1'}),
+                makeEvent(1, {freq: TimeSetEventFreq.Weekly, byday: 'MO,1FR'}),
+                makeEvent(1, {freq: TimeSetEventFreq.Yearly, byweekno: '1', byday: '-1MO'}),
+                makeEvent(1, {freq: TimeSetEventFreq.Monthly, bysetpos: '1'}),
+                makeEvent(1, {freq: TimeSetEventFreq.Monthly, byday: '1MO,-1FR', bymonthday: '1', bysetpos: '1'}),
+            ], sr))
+            expect(errorEntries(err)).toStrictEqual([
+                ['/0/byweekno', 'EVENT_BYWEEKNO_FREQ'],
+                ['/1/byyearday', 'EVENT_BYYEARDAY_FREQ'],
+                ['/2/bymonthday', 'EVENT_BYMONTHDAY_FREQ'],
+                ['/3/byday', 'EVENT_BYDAY_ORDINAL'],
+                ['/4/byday', 'EVENT_BYDAY_ORDINAL'],
+                ['/5/bysetpos', 'EVENT_BYSETPOS_ALONE'],
+            ])
+        })
+
         it('rejects an event without a time set', async () => {
             const err = await failure(service.create([makeEvent(undefined)], makeSr({})))
             expect(errorEntries(err)).toStrictEqual([['/time_set_id', 'ENTRY_NOT_FOUND']])
