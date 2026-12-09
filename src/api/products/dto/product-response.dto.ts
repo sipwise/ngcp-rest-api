@@ -12,7 +12,7 @@ export class ProductResponseDto extends ResponseDto {
         id: number
 
     @IsEnum(ProductClass)
-    @ApiProperty({description: 'Product class, the kind of contract it is used for'})
+    @ApiProperty({description: 'Product class, the type of contract it is used for'})
         class: ProductClass
 
     @IsString()

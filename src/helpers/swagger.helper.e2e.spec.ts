@@ -271,7 +271,7 @@ describe('Swagger', () => {
         expect(init.text).toContain(JSON.stringify(readSwaggerStrings('de').page.schemaItemOf))
     })
 
-    it('documents tz on every operation and the timezone kind of date/time fields', async () => {
+    it('documents tz on every operation and the timezone type of date/time fields', async () => {
         const json = await request(app.getHttpServer()).get('/api/swagger.json')
         expect(json.status).toEqual(HttpStatus.OK)
         const paths = json.body.paths as Record<string, Record<string, OperationObject>>
@@ -301,7 +301,7 @@ describe('Swagger', () => {
             operation.parameters.find(param => 'name' in param && param.name == name) as {description?: string} | undefined
 
         const contracts = paths['/api/contracts'].get
-        expect(parameter(contracts, 'expand').description).toMatch(/^Fields to resolve, comma separated: `contact_id`/)
+        expect(parameter(contracts, 'expand').description).toMatch(/^Fields to expand, comma separated: `contact_id`/)
         expect(parameter(contracts, 'soft_expand')).toBeDefined()
         expect(parameter(paths['/api/contracts/{id}'].patch, 'expand')).toBeUndefined()
         expect(parameter(paths['/api/auth/userinfo'].get, 'expand')).toBeUndefined()

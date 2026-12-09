@@ -353,7 +353,7 @@ describe('CustomerContact', () => {
                     .set(...authHeader)
                     .set('Accept', 'application/json')
                 expect(response.status).toEqual(400)
-                expect(response.body.errors.map((e: ErrorEntry) => [e.parameter, e.code])).toEqual([['create_timestamp', 'DATE_TIME_WILDCARD']])
+                expect(response.body.errors.map((e: ErrorEntry) => [e.parameter, e.code])).toEqual([['create_timestamp', 'DATE_TIME_WILDCARD_NOT_SUPPORTED']])
             })
 
             it('fail create with invalid field types', async () => {

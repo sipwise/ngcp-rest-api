@@ -1,6 +1,6 @@
 import {ApiHideProperty, ApiPropertyOptional} from '@nestjs/swagger'
 
-import {DateTimeKind, LocalDateTimeField} from '~/decorators/date-time-field.decorator'
+import {DateTimeType, LocalDateTimeField} from '~/decorators/date-time-field.decorator'
 import {InvoiceGenerator} from '~/entities/internal/invoice.internal.entity'
 import {dateTimeFilter} from '~/helpers/query-builder.helper'
 
@@ -28,7 +28,7 @@ export class InvoiceSearchDto {
             reseller_id: 'contact.reseller_id',
             serial: 'invoice.serial',
             generator: 'invoice.generator',
-            period_start_ge: dateTimeFilter(DateTimeKind.LocalDateTime, 'invoice.period_start', '>='),
-            period_end_le: dateTimeFilter(DateTimeKind.LocalDateTime, 'invoice.period_end', '<='),
+            period_start_ge: dateTimeFilter(DateTimeType.LocalDateTime, 'invoice.period_start', '>='),
+            period_end_le: dateTimeFilter(DateTimeType.LocalDateTime, 'invoice.period_end', '<='),
         }
 }

@@ -124,7 +124,7 @@ export class VoicemailService implements CrudService<internal.Voicemail> {
                 })
 
                 if (!validDir) {
-                    invalidDirs.add(this.i18n.t('errors.VOICEMAIL_DIR_INVALID', {args: {dir: update.dir}}), itemPointer(sr, id, update, 'dir'))
+                    invalidDirs.add(this.i18n.t('errors.VOICEMAIL_FOLDER_INVALID', {args: {dir: update.dir}}), itemPointer(sr, id, update, 'dir'))
                     continue
                 }
 

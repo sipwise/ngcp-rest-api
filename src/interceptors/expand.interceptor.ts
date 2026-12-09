@@ -59,7 +59,7 @@ import {LicenseService} from '~/license/license.service'
  *
  * 1. Nested filters: the customers with status=active are read from /customers as the caller, their
  *    ids go to the main query as `customer_id IN (ids)` (NestedFilter, applied by configureQueryBuilder).
- *    Deeper filters (`customer_id.contact_id.email`) are resolved innermost first.
+ *    Deeper filters (`customer_id.contact_id.email`) are applied innermost first.
  * 2. The expand paths are checked against the handler's response class (ExpandField), before the handler runs.
  * 3. The handler runs.
  * 4. Expand: every subscriber gets `customer_id_expand` from one read of /customers, then every customer read
@@ -426,9 +426,9 @@ export class ExpandInterceptor implements NestInterceptor, OnModuleInit {
         let fields: ExpandField[] = []
         return defer(async () => {
             if (Object.keys(filterQuery).length)
-                setNestedFilters(req, await this.resolveNestedFilters(model, filterQuery, '', req))
+                setNestedFilters(req, await this.getNestedFilters(model, filterQuery, '', req))
             if (expandRequest)
-                fields = await this.resolveExpandFields(model, expandRequest, softExpand, req)
+                fields = await this.getExpandFields(model, expandRequest, softExpand, req)
         }).pipe(
             switchMap(() => next.handle()),
             switchMap(async (data: unknown) => {
@@ -444,7 +444,7 @@ export class ExpandInterceptor implements NestInterceptor, OnModuleInit {
     /**
      * The fields to expand: the requested paths, checked against the response class, plus the fields of `all`
      */
-    private async resolveExpandFields(
+    private async getExpandFields(
         model: Type<unknown>,
         request: ExpandRequest,
         softExpand: boolean,
@@ -566,11 +566,11 @@ export class ExpandInterceptor implements NestInterceptor, OnModuleInit {
     }
 
     /**
-     * Resolves the nested filters of one level into id lists of its fields, deeper levels first
+     * Reads the nested filters of one level as id lists of its fields, deeper levels first
      * @param query the dotted parameters of the level, relative to it (`contact_id.email` on contracts)
      * @param prefix path of the level in the request (`contract_id.`), for errors
      */
-    private async resolveNestedFilters(
+    private async getNestedFilters(
         model: Type<unknown> | undefined,
         query: Query,
         prefix: string,
@@ -618,7 +618,7 @@ export class ExpandInterceptor implements NestInterceptor, OnModuleInit {
         if (reserved)
             throw expandError('EXPAND_NOT_POSSIBLE', prefix + reserved, [prefix + reserved])
         const deeperQuery = Object.fromEntries(Object.entries(query).filter(([key]) => isNestedFilterKey(key)))
-        const filters = await this.resolveNestedFilters(target.model, deeperQuery, prefix, req)
+        const filters = await this.getNestedFilters(target.model, deeperQuery, prefix, req)
         const max = filterMaxIds()
         let result: unknown
         try {

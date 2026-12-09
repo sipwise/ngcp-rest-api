@@ -174,7 +174,7 @@ export class RewriteRuleService implements CrudService<internal.RewriteRule> {
                 throw apiError(this.i18n.t('errors.REWRITE_RULE_CANNOT_MOVE', {args: {direction}}), '/direction')
             const conflicts = await this.ruleRepo.readPriorityConflicts([{...rule, priority}], [rule.id])
             if (conflicts.length)
-                throw apiError(this.i18n.t('errors.REWRITE_RULE_PRIORITY_EXISTS', {args: {priority}}), '/direction')
+                throw apiError(this.i18n.t('errors.REWRITE_RULE_PRIORITY_ALREADY_EXISTS', {args: {priority}}), '/direction')
             await this.ruleRepo.updatePriority(rule.id, priority)
             rule.priority = priority
             changed = [rule]
@@ -229,7 +229,7 @@ export class RewriteRuleService implements CrudService<internal.RewriteRule> {
         const errors = new ApiErrors()
         await forEachYield(checked, ([key, rule]) => {
             if (requestCounts.get(slot(rule)) > 1 || usedSlots.has(slot(rule)))
-                errors.add(this.i18n.t('errors.REWRITE_RULE_PRIORITY_EXISTS', {args: {priority: rule.priority}}), itemPointer(sr, key, rule, 'priority'))
+                errors.add(this.i18n.t('errors.REWRITE_RULE_PRIORITY_ALREADY_EXISTS', {args: {priority: rule.priority}}), itemPointer(sr, key, rule, 'priority'))
         })
         errors.throwIfAny()
     }

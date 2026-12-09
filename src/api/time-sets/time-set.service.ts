@@ -111,7 +111,7 @@ export class TimeSetService implements CrudService<internal.TimeSet> {
         await forEachYield(entries, ([key, set]) => {
             const name = set.name.toLowerCase()
             if (takenNames.has(name))
-                errors.add(this.i18n.t('errors.TIME_SET_NAME_EXISTS', {args: {name: set.name}}), itemPointer(sr, key, set, 'name'))
+                errors.add(this.i18n.t('errors.TIME_SET_NAME_ALREADY_EXISTS', {args: {name: set.name}}), itemPointer(sr, key, set, 'name'))
             takenNames.add(name)
         })
         errors.throwIfAny()

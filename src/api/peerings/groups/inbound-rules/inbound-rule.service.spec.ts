@@ -112,15 +112,15 @@ describe('PeeringInboundRuleService', () => {
             const rules = [rule(1, 40), rule(2, 40), rule(1, 40)]
             const err = await failure(() => service.create(rules, makeSr(rules)))
             expect(errorEntries(err)).toEqual([
-                ['/0/priority', 'PEERING_INBOUND_RULE_PRIORITY_EXISTS'],
-                ['/2/priority', 'PEERING_INBOUND_RULE_PRIORITY_EXISTS'],
+                ['/0/priority', 'PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS'],
+                ['/2/priority', 'PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS'],
             ])
         })
 
         it('rejects a rule with the priority of an existing rule of the group', async () => {
             const rules = [rule(1, 20)]
             const err = await failure(() => service.create(rules, makeSr({})))
-            expect(errorEntries(err)).toEqual([['/priority', 'PEERING_INBOUND_RULE_PRIORITY_EXISTS']])
+            expect(errorEntries(err)).toEqual([['/priority', 'PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS']])
             expect(err.errorList[0].message).toContain('20')
             expect(Object.keys(ruleRepo.db)).toHaveLength(4)
         })
@@ -143,19 +143,19 @@ describe('PeeringInboundRuleService', () => {
         it('rejects a group change into a used priority', async () => {
             const updates: Dictionary<internal.VoipPeeringInboundRule> = {3: rule(1, 30, 3), 4: rule(1, 10, 4)}
             const err = await failure(() => service.update(updates, makeSr(updates)))
-            expect(errorEntries(err)).toEqual([['/4/priority', 'PEERING_INBOUND_RULE_PRIORITY_EXISTS']])
+            expect(errorEntries(err)).toEqual([['/4/priority', 'PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS']])
         })
 
         it('rejects a priority change into the priority of an unchanged rule of the request', async () => {
             const updates: Dictionary<internal.VoipPeeringInboundRule> = {1: rule(1, 10, 1), 2: rule(1, 10, 2)}
             const err = await failure(() => service.update(updates, makeSr(updates)))
-            expect(errorEntries(err)).toEqual([['/2/priority', 'PEERING_INBOUND_RULE_PRIORITY_EXISTS']])
+            expect(errorEntries(err)).toEqual([['/2/priority', 'PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS']])
         })
 
         it('reports a single route without an item pointer', async () => {
             const updates: Dictionary<internal.VoipPeeringInboundRule> = {2: rule(1, 30, 2)}
             const err = await failure(() => service.update(updates, makeSr({}, {id: '2'})))
-            expect(errorEntries(err)).toEqual([['/priority', 'PEERING_INBOUND_RULE_PRIORITY_EXISTS']])
+            expect(errorEntries(err)).toEqual([['/priority', 'PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS']])
         })
     })
 
@@ -203,7 +203,7 @@ describe('PeeringInboundRuleService', () => {
             seed(6, 3, 50)
             seed(7, 3, 50)
             const err = await failure(() => move(7, Up))
-            expect(errorEntries(err)).toEqual([['/direction', 'PEERING_INBOUND_RULE_PRIORITY_EXISTS']])
+            expect(errorEntries(err)).toEqual([['/direction', 'PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS']])
             expect(priorities()).toMatchObject({5: 49, 6: 50, 7: 50})
         })
 

@@ -648,7 +648,7 @@ describe('Rule Set', () => {
                 const before = (await rulesOf(putSetId)).map(rule => rule.id)
                 const response = await putSet(`/${putSetId}`, setBody('test_put_rules_set', [embedded({priority: 3}), embedded({priority: 3})]))
                 expect(response.status).toEqual(422)
-                expect((response.body.errors as ErrorEntry[]).map(e => e.code)).toEqual(['REWRITE_RULE_PRIORITY_EXISTS', 'REWRITE_RULE_PRIORITY_EXISTS'])
+                expect((response.body.errors as ErrorEntry[]).map(e => e.code)).toEqual(['REWRITE_RULE_PRIORITY_ALREADY_EXISTS', 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS'])
                 expect((await rulesOf(putSetId)).map(rule => rule.id)).toEqual(before)
             })
             it('replace the rules of several sets in a bulk', async () => {

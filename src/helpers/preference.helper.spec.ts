@@ -156,7 +156,7 @@ describe('preference.helper', () => {
                 ['/5/rerouting_codes/2', 'PREFERENCE_VALUE_INVALID', 'Invalid value for rerouting_codes, expected a string of at most 128 characters'],
                 ['/5/rerouting_codes/3', 'PREFERENCE_VALUE_DUPLICATE', 'Value 1 is in rerouting_codes more than once'],
                 ['/5/allowed_ips/0', 'PREFERENCE_VALUE_INVALID', 'Invalid value for allowed_ips, expected an IP address or network'],
-                ['/5/codecs_list', 'PREFERENCE_VALUE_INVALID', 'Invalid value for codecs_list, expected a comma list of codecs without duplicates'],
+                ['/5/codecs_list', 'PREFERENCE_VALUE_INVALID', 'Invalid value for codecs_list, expected a comma separated list of codecs without duplicates'],
                 ['/5/lock', 'PREFERENCE_READ_ONLY', 'Preference lock is read-only'],
             ])
         })

@@ -1,6 +1,6 @@
 import {ApiHideProperty, ApiPropertyOptional} from '@nestjs/swagger'
 
-import {DateTimeField, DateTimeKind} from '~/decorators/date-time-field.decorator'
+import {DateTimeField, DateTimeType} from '~/decorators/date-time-field.decorator'
 import {VoipSubscriberStatus} from '~/entities/internal/voip-subscriber.internal.entity'
 import {conditionFilter, dateTimeFilter} from '~/helpers/query-builder.helper'
 
@@ -83,11 +83,11 @@ export class SubscriberSearchDto {
             display_name: conditionFilter(param => 'EXISTS (SELECT 1 FROM provisioning.voip_usr_preferences dn_pref' +
                 ' JOIN provisioning.voip_preferences dn_attr ON dn_attr.id = dn_pref.attribute_id' +
                 ` WHERE dn_pref.subscriber_id = prov.id AND dn_attr.attribute = 'display_name' AND dn_pref.value LIKE :${param})`),
-            create_timestamp: dateTimeFilter(DateTimeKind.DateTime, 'prov.create_timestamp'),
-            modify_timestamp: dateTimeFilter(DateTimeKind.DateTime, 'prov.modify_timestamp'),
-            create_timestamp_ge: dateTimeFilter(DateTimeKind.DateTime, 'prov.create_timestamp', '>='),
-            create_timestamp_le: dateTimeFilter(DateTimeKind.DateTime, 'prov.create_timestamp', '<='),
-            modify_timestamp_ge: dateTimeFilter(DateTimeKind.DateTime, 'prov.modify_timestamp', '>='),
-            modify_timestamp_le: dateTimeFilter(DateTimeKind.DateTime, 'prov.modify_timestamp', '<='),
+            create_timestamp: dateTimeFilter(DateTimeType.DateTime, 'prov.create_timestamp'),
+            modify_timestamp: dateTimeFilter(DateTimeType.DateTime, 'prov.modify_timestamp'),
+            create_timestamp_ge: dateTimeFilter(DateTimeType.DateTime, 'prov.create_timestamp', '>='),
+            create_timestamp_le: dateTimeFilter(DateTimeType.DateTime, 'prov.create_timestamp', '<='),
+            modify_timestamp_ge: dateTimeFilter(DateTimeType.DateTime, 'prov.modify_timestamp', '>='),
+            modify_timestamp_le: dateTimeFilter(DateTimeType.DateTime, 'prov.modify_timestamp', '<='),
         }
 }

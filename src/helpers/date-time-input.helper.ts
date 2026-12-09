@@ -3,7 +3,7 @@ import {AsyncLocalStorage} from 'async_hooks'
 import {Request} from 'express'
 
 import {reservedQueryParamKeys} from '~/config/constants.config'
-import {DateTimeKind} from '~/decorators/date-time-field.decorator'
+import {DateTimeType} from '~/decorators/date-time-field.decorator'
 import {errorMessage} from '~/helpers/errors.helper'
 import {RequestTimezone, platformTimezone, requestTimezone} from '~/helpers/timezone.helper'
 import {ErrorMessage} from '~/interfaces/error-message.interface'
@@ -40,8 +40,8 @@ const yearMonthPattern = /^\d{4}-\d{2}$/
 const timePattern = new RegExp(`^${hh}:${mm}(?::${mm})?$`)
 const timeWithOffsetPattern = new RegExp(`^${extendedTime}${offset}$`)
 
-function invalid(kind: DateTimeKind): DateTimeInputError {
-    return new DateTimeInputError(errorMessage(kind == DateTimeKind.LocalTime ? 'INVALID_LOCAL_TIME' : 'INVALID_DATE_TIME'))
+function invalid(type: DateTimeType): DateTimeInputError {
+    return new DateTimeInputError(errorMessage(type == DateTimeType.LocalTime ? 'INVALID_LOCAL_TIME' : 'INVALID_DATE_TIME'))
 }
 
 /**
@@ -49,22 +49,22 @@ function invalid(kind: DateTimeKind): DateTimeInputError {
  * naive date/time (date only: 00:00, YYYY-MM: the 1st 00:00); time-only fields 'HH:MM[:SS]' without offset.
  * Throws DateTimeInputError for anything else.
  */
-export function parseDateTimeInput(value: unknown, kind: DateTimeKind): DateTimeInput {
+export function parseDateTimeInput(value: unknown, type: DateTimeType): DateTimeInput {
     if (typeof value != 'string')
-        throw invalid(kind)
-    if (kind == DateTimeKind.LocalTime) {
+        throw invalid(type)
+    if (type == DateTimeType.LocalTime) {
         if (timePattern.test(value))
             return {time: Temporal.PlainTime.from(value)}
         if (timeWithOffsetPattern.test(value))
-            throw new DateTimeInputError(errorMessage('LOCAL_TIME_OFFSET'))
-        throw invalid(kind)
+            throw new DateTimeInputError(errorMessage('LOCAL_TIME_WITH_OFFSET'))
+        throw invalid(type)
     }
     try {
         if (yearMonthPattern.test(value))
             return {plain: Temporal.PlainYearMonth.from(value).toPlainDate({day: 1}).toPlainDateTime()}
         const match = dateTimePattern.exec(value)
         if (!match)
-            throw invalid(kind)
+            throw invalid(type)
         const groups = match.groups ?? {}
         if (groups.annotation)
             return {instant: Temporal.ZonedDateTime.from(value, {offset: 'reject', disambiguation: 'reject'}).toInstant()}
@@ -76,12 +76,12 @@ export function parseDateTimeInput(value: unknown, kind: DateTimeKind): DateTime
     } catch (err) {
         if (err instanceof DateTimeInputError)
             throw err
-        throw invalid(kind)
+        throw invalid(type)
     }
 }
 
 /**
- * Whether the value is a naive date/time (resolving it may need the user's zone)
+ * Whether the value is a naive date/time (converting it may need the user's zone)
  */
 export function isNaiveDateTime(value: string): boolean {
     if (yearMonthPattern.test(value))
@@ -135,14 +135,14 @@ export function platformDateTimeToDate(dateTime: Temporal.PlainDateTime, exact: 
  * Converts a client value of a date/time field to the Date carried by DTOs: instants (naive values in `zone`)
  * or the platform wall clock of local values. Time-only values are kept as 'HH:MM:SS'.
  */
-export function dateTimeInputToValue(value: unknown, kind: DateTimeKind, zone: () => string): Date | string {
-    const input = parseDateTimeInput(value, kind)
-    switch (kind) {
-        case DateTimeKind.DateTime:
+export function dateTimeInputToValue(value: unknown, type: DateTimeType, zone: () => string): Date | string {
+    const input = parseDateTimeInput(value, type)
+    switch (type) {
+        case DateTimeType.DateTime:
             return new Date(inputToInstant(input, 'plain' in input ? zone() : platformTimezone()).epochMilliseconds)
-        case DateTimeKind.LocalDateTime:
+        case DateTimeType.LocalDateTime:
             return platformDateTimeToDate(inputToPlatformDateTime(input), 'instant' in input)
-        case DateTimeKind.LocalTime:
+        case DateTimeType.LocalTime:
             return (input as {time: Temporal.PlainTime}).time.toString({smallestUnit: 'second'})
     }
 }
@@ -182,7 +182,7 @@ function hasNaiveDateTime(value: unknown, depth = 0): boolean {
 }
 
 /**
- * Resolves the user's zone before the handler when a filter or body value may be a naive date/time: filters
+ * Loads the user's zone before the handler when a filter or body value may be a naive date/time: filters
  * and request DTOs parse synchronously (configureQueryBuilder, class-transformer)
  */
 export async function prepareInputTimezone(req: Request): Promise<void> {

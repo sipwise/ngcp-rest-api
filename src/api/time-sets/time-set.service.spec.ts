@@ -150,13 +150,13 @@ describe('TimeSetService', () => {
         it('rejects names of other time sets, case-insensitively', async () => {
             const sr = makeSr([{}, {}])
             const err = await failure(service.create([makeTimeSet('free', 1), makeTimeSet('TIMESET2', 1)], sr))
-            expect(errorEntries(err)).toStrictEqual([['/1/name', 'TIME_SET_NAME_EXISTS']])
+            expect(errorEntries(err)).toStrictEqual([['/1/name', 'TIME_SET_NAME_ALREADY_EXISTS']])
         })
 
         it('rejects a name repeated in the request', async () => {
             const sr = makeSr([{}, {}, {}])
             const err = await failure(service.create([makeTimeSet('same', 1), makeTimeSet('other', 1), makeTimeSet('Same', 1)], sr))
-            expect(errorEntries(err)).toStrictEqual([['/2/name', 'TIME_SET_NAME_EXISTS']])
+            expect(errorEntries(err)).toStrictEqual([['/2/name', 'TIME_SET_NAME_ALREADY_EXISTS']])
         })
     })
 
@@ -170,7 +170,7 @@ describe('TimeSetService', () => {
         it('rejects the name of another time set', async () => {
             const updates = new Dictionary<internal.TimeSet>('1', makeTimeSet('timeset2', 1, 1))
             const err = await failure(service.update(updates, makeSr(undefined, user, {id: '1'})))
-            expect(errorEntries(err)).toStrictEqual([['/name', 'TIME_SET_NAME_EXISTS']])
+            expect(errorEntries(err)).toStrictEqual([['/name', 'TIME_SET_NAME_ALREADY_EXISTS']])
         })
 
         it('forces the reseller of reseller roles', async () => {

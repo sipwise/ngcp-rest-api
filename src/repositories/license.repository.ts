@@ -37,14 +37,14 @@ export class LicenseRepository {
     }
 
     /**
-     * Platform license counter from /proc/ngcp/<kind>_<name>; -1 when unlimited or unknown.
+     * Platform license counter from /proc/ngcp/<type>_<name>; -1 when unlimited or unknown.
      * Not read in development, where there is no NGCP platform: unlimited.
      */
-    async readCount(kind: 'max' | 'current', name: LicenseCounter): Promise<number> {
+    async readCount(type: 'max' | 'current', name: LicenseCounter): Promise<number> {
         if (process.env.NODE_ENV == 'development')
             return -1
         try {
-            const value = (await fs.readFile(`/proc/ngcp/${kind}_${name}`, 'utf8')).trim()
+            const value = (await fs.readFile(`/proc/ngcp/${type}_${name}`, 'utf8')).trim()
             return /^\d+$/.test(value) ? +value : -1
         } catch {
             return -1

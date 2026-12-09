@@ -1,6 +1,6 @@
 import {StreamableFile} from '@nestjs/common'
 
-import {DateTimeKind, dateTimeFields} from '~/decorators/date-time-field.decorator'
+import {DateTimeType, dateTimeFields} from '~/decorators/date-time-field.decorator'
 import {EXPAND_SUFFIX} from '~/decorators/expand.decorator'
 import {
     OWNER_TIMEZONE,
@@ -17,7 +17,7 @@ const MAX_DEPTH = 16
 interface DateTimeValue {
     target: Record<string, unknown>
     key: string
-    kind: DateTimeKind
+    type: DateTimeType
     ownerZone?: string
 }
 
@@ -55,9 +55,9 @@ function collect(
         : ownerZone
     const fields = dateTimeFields(value)
     for (const key of Object.keys(item)) {
-        const kind = fields?.get(key)
-        if (kind)
-            found.push({target: item, key, kind, ownerZone: zone})
+        const type = fields?.get(key)
+        if (type)
+            found.push({target: item, key, type, ownerZone: zone})
         else
             // expanded objects (`<field>_expand`) don't inherit the parent's owner zone
             collect(item[key], timezone, key.endsWith(EXPAND_SUFFIX) ? undefined : zone, found, seen, depth + 1)
@@ -75,21 +75,21 @@ export async function renderDateTimes(data: unknown, timezone: RequestTimezone):
     const seen = new WeakSet<object>()
     // the items of collections (`[items, count]`, arrays) one by one, so that large responses yield
     await forEachYield([data].flat(2), root => collect(root, timezone, undefined, found, seen, 0))
-    const needsDefaultZone = found.some(({target, key, kind, ownerZone}) =>
-        kind == DateTimeKind.DateTime && !ownerZone && target[key] != null)
+    const needsDefaultZone = found.some(({target, key, type, ownerZone}) =>
+        type == DateTimeType.DateTime && !ownerZone && target[key] != null)
     const defaultZone = needsDefaultZone ? await timezone.defaultZone() : undefined
-    await forEachYield(found, ({target, key, kind, ownerZone}) => {
+    await forEachYield(found, ({target, key, type, ownerZone}) => {
         const value = target[key]
         if (value == null)
             return
-        switch (kind) {
-            case DateTimeKind.DateTime:
+        switch (type) {
+            case DateTimeType.DateTime:
                 target[key] = formatDateTime(value, ownerZone ?? defaultZone)
                 break
-            case DateTimeKind.LocalDateTime:
+            case DateTimeType.LocalDateTime:
                 target[key] = formatLocalDateTime(value)
                 break
-            case DateTimeKind.LocalTime:
+            case DateTimeType.LocalTime:
                 target[key] = formatLocalTime(value)
                 break
         }

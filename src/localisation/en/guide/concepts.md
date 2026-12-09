@@ -119,7 +119,7 @@ GET /api/v2/admins?login=alice,bob,carol*
 
 ### Related resources
 
-Reference fields such as `reseller_id` or `contract_id` can be resolved in the same request with `expand`, a comma separated list of fields. The referenced item is added as `<field>_expand`, and a dot goes one level deeper. It is the same item the referenced collection returns to you, and a collection is resolved with one read per field. The expandable fields are listed with the `expand` parameter of each operation, `all` expands all of them:
+Reference fields such as `reseller_id` or `contract_id` can be expanded in the same request with `expand`, a comma separated list of fields. The referenced item is added as `<field>_expand`, and a dot goes one level deeper. It is the same item the referenced collection returns to you, and a collection is expanded with one read per field. The expandable fields are listed with the `expand` parameter of each operation, `all` expands all of them:
 
 ```http
 GET /api/v2/resellers/1?expand=contract_id.contact_id
@@ -172,7 +172,7 @@ GET /api/v2/subscribers?customer_id=3&inline=auto
 
 A named field, or one inlined by `all`, with more than 1000 entries returns 422 with the url of its collection: read it from there, page by page. So do named fields that together have more than 10000 entries in one response (all items of a list and expanded items count): read fewer rows or use `auto`. The limits are the platform settings `performance.lazy_load.inline_max_items` (default 1000) and `performance.lazy_load.inline_max_hard_limit` (default 10000). A name that is not a lazy field of the response returns 422, `all` and `auto` together 400.
 
-Write requests with `Prefer: return=representation` return their items like GET, so they take `inline` as well. A link is not a value: PUT replaces the whole item and rejects a link it gets back with 422. Read the item with `inline=all` before changing it with PUT, or change single fields with PATCH. Not every inlined field has the shape of the request: drop `effective_start_time` from the entries of customer `billing_profiles`, and send condition `values` as plain strings instead of `{"id", "value"}` objects.
+Write requests with `Prefer: return=representation` return their items like GET, so they take `inline` as well. A link is not a value: PUT replaces the whole item and rejects a link it gets back with 422. Read the item with `inline=all` before changing it with PUT, or change single fields with PATCH. Not every inlined field has the same format as in the request: drop `effective_start_time` from the entries of customer `billing_profiles`, and send condition `values` as plain strings instead of `{"id", "value"}` objects.
 
 `expand` of a lazy field inlines it, with the same limits. `expand=all` skips lazy fields that are not inlined, they keep their link. `all` and `auto` also apply to expanded items, e.g. `expand=customer_id&inline=auto` returns the customer's `billing_profiles` as data. On a `@<field>` collection, `inline` and `expand` refer to the fields of its entries; collections of plain values take no `expand` (400).
 
@@ -702,9 +702,9 @@ Counts are whole numbers from 1. Sizes are a number with the unit `b`, `kb`, `mb
 
 ### Date/time and timezones
 
-There are two kinds of date/time fields. The schemas below mark each field with `x-timezone`:
+There are two types of date/time fields. The schemas below mark each field with `x-timezone`:
 
-| Kind | Fields | Format | Schema |
+| Type | Fields | Format | Schema |
 | --- | --- | --- | --- |
 | Date/time | `create_timestamp`, `sent_date` and all other instants | RFC 3339 with offset and milliseconds, `2026-12-01T00:00:00.000+01:00` (`…Z` for UTC) | `format: date-time`, `x-timezone: user` |
 | Local (platform) | billing values: customer `billing_profiles` `start`, `stop`, `effective_start_time`; invoice `period_start`, `period_end` | platform time as stored, without offset, `2026-12-01 00:00:00` | `format: local-date-time` or `local-time`, `x-timezone: platform` |
@@ -763,7 +763,7 @@ Differences from API v1:
 - v1 returns `YYYY-MM-DD HH:MM:SS` in server time without an offset; v2 returns RFC 3339 with an offset, in the user's timezone by default. Local values keep the v1 format.
 - v1 supports `tz` on a few resources only, v2 on all of them, also for writes and filters. `use_owner_tz=1` is `tz=owner` (`use_owner_tz` is rejected as an unknown parameter).
 - v1 reads date/time values without an offset in server time, v2 in the user's timezone. Local values are platform time in both.
-- An invalid `tz` returns 400 (v1: 422 or ignored). Filter values with an offset are converted correctly, and date/time values that are ambiguous because of daylight saving time are rejected instead of silently resolved.
+- An invalid `tz` returns 400 (v1: 422 or ignored). Filter values with an offset are converted correctly, and date/time values that are ambiguous because of daylight saving time are rejected instead of silently guessed.
 - Invoice periods (`period`), serials and PDF dates follow the customer's billing timezone, and the first balance interval of a customer with a `1st_tz`/`create_tz` package starts at midnight in its timezone (v1: server time or UTC).
 
 ### Errors

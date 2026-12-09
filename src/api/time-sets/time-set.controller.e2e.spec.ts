@@ -595,7 +595,7 @@ describe('Time Set', () => {
                 await appService.db.query('call billing.schedule_contract_billing_profile_network(?,?,?)', [customerId, null, ',,1,,;'])
                 billingDomainId = (await db.billing.Domain.create({domain: subadminDomain, reseller_id: resellerA}).save()).id
                 provisioningDomainId = (await db.provisioning.VoipDomain.create({domain: subadminDomain}).save()).id
-                for (const [kind, username] of Object.entries(subscriberNames)) {
+                for (const [role, username] of Object.entries(subscriberNames)) {
                     const uuid = uuidv4()
                     await BillingVoipSubscriber.insert({ // insert instead of create to avoid a cyclic dependency error
                         contract_id: customerId,
@@ -612,10 +612,10 @@ describe('Time Set', () => {
                         webusername: username,
                         webpassword: 'mockSubscriberWebpassword',
                         webpassword_modify_timestamp: now,
-                        admin: kind == 'admin',
+                        admin: role == 'admin',
                         account_id: customerId,
                     })).identifiers[0].id)
-                    subscriberHeaders[kind] = subscriberAuth(username)
+                    subscriberHeaders[role] = subscriberAuth(username)
                 }
             })
 

@@ -1,6 +1,6 @@
 import {
     dateNowPattern,
-    derivedVariables,
+    extraVariables,
     layoutMarkers,
     markerPattern,
     pathPattern,
@@ -11,7 +11,7 @@ import {
  * Static validation of invoice svg templates.
  *
  * A template may only contain
- * - value substitutions `[% path.to.value %]` of the variables of the invoice category (and the derived values)
+ * - value substitutions `[% path.to.value %]` of the variables of the invoice category (and the extra values)
  * - `[% date_now(format='...') %]`
  * - the layout markers (`<!--@zones-->`, ...) supported by the category
  */
@@ -34,7 +34,7 @@ const markerRequires: Record<string, string> = {
 // variables which are always available
 const alwaysKnown: InvoiceTemplateKnownVars = {
     aux: new Set(['page', 'lasty']),
-    ...Object.fromEntries(derivedVariables.map(name => [name, null])),
+    ...Object.fromEntries(extraVariables.map(name => [name, null])),
 }
 
 /**

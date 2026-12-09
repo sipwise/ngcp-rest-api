@@ -545,7 +545,7 @@ describe('InvoiceTemplate', () => {
                     .set('Accept', 'application/json')
                     .field('category', InvoiceTemplateCategory.Peer)
                 expect(response.status).toEqual(422)
-                expect(JSON.stringify(response.body)).toMatch(/can not be changed/)
+                expect(JSON.stringify(response.body)).toMatch(/cannot be changed/)
             })
         })
 

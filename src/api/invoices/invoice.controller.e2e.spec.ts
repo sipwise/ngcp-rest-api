@@ -507,7 +507,7 @@ describe('Invoice', () => {
                 expect(ids(excluding)).toEqual([])
             })
             it.each([
-                ['a wildcard', 'period_start_ge=2025-*', 'period_start_ge', 'DATE_TIME_WILDCARD'],
+                ['a wildcard', 'period_start_ge=2025-*', 'period_start_ge', 'DATE_TIME_WILDCARD_NOT_SUPPORTED'],
                 ['an unparsable value', 'period_end_le=2025-W05', 'period_end_le', 'INVALID_DATE_TIME'],
             ])('rejects %s in a period filter with 400', async (_name, query, parameter, code) => {
                 const response = await get(`/api/invoices?${query}`)

@@ -450,7 +450,7 @@ function expectedValue(definition: internal.PreferenceDefinition, maxLength: num
             return `one of ${enumValues(definition).join(', ')}`
     }
     if (definition.attribute == 'codecs_list')
-        return 'a comma list of codecs without duplicates'
+        return 'a comma separated list of codecs without duplicates'
     return `a string of at most ${maxLength} characters`
 }
 

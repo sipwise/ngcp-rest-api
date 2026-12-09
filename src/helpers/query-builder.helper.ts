@@ -3,7 +3,7 @@ import {BaseEntity, Brackets, SelectQueryBuilder} from 'typeorm'
 import {SearchLogic} from './search-logic.helper'
 
 import {reservedQueryParamKeys as reservedQueryParams} from '~/config/constants.config'
-import {DateTimeKind} from '~/decorators/date-time-field.decorator'
+import {DateTimeType} from '~/decorators/date-time-field.decorator'
 import {isAllowUnknownParams} from '~/helpers/allow-unknown-params.helper'
 import {
     DateTimeInputError,
@@ -24,17 +24,17 @@ import {QueriesDictionary, ServiceRequest} from '~/interfaces/service-request.in
  * are rejected. `field` is the column expression, also used by order_by.
  */
 export interface DateTimeFilter {
-    dateTime: DateTimeKind.DateTime | DateTimeKind.LocalDateTime
+    dateTime: DateTimeType.DateTime | DateTimeType.LocalDateTime
     field: string
     comparator: '=' | '>=' | '<='
 }
 
 export function dateTimeFilter(
-    kind: DateTimeFilter['dateTime'],
+    type: DateTimeFilter['dateTime'],
     field: string,
     comparator: DateTimeFilter['comparator'] = '=',
 ): DateTimeFilter {
-    return {dateTime: kind, field, comparator}
+    return {dateTime: type, field, comparator}
 }
 
 export const conditionFilter = (where: (param: string) => string): object => ({
@@ -73,12 +73,12 @@ export function booleanFilterValue(parameter: string, value: string): number {
     return parsed ? 1 : 0
 }
 
-function dateTimeFilterValue(parameter: string, value: string, kind: DateTimeFilter['dateTime']): Date | string {
+function dateTimeFilterValue(parameter: string, value: string, type: DateTimeFilter['dateTime']): Date | string {
     if (value.includes('*'))
-        throw filterError(parameter, errorMessage('DATE_TIME_WILDCARD'))
+        throw filterError(parameter, errorMessage('DATE_TIME_WILDCARD_NOT_SUPPORTED'))
     try {
-        const input = parseDateTimeInput(value, kind)
-        if (kind == DateTimeKind.DateTime)
+        const input = parseDateTimeInput(value, type)
+        if (type == DateTimeType.DateTime)
             return new Date(inputToInstant(input, 'plain' in input ? inputZone() : platformTimezone()).epochMilliseconds)
         return inputToPlatformDateTime(input).toString({smallestUnit: 'second'}).replace('T', ' ')
     } catch (err) {
@@ -217,7 +217,7 @@ function searchFieldColumn<T extends BaseEntity>(qb: SelectQueryBuilder<T>, sear
 }
 
 /**
- * Nested filters (contract_id.contact_id.email=foo) come as the resolved ids of their field: always AND,
+ * Nested filters (contract_id.contact_id.email=foo) come as the matching ids of their field: always AND,
  * also with search_or, and no match when no id was found
  */
 function addNestedFilterToQueryBuilder<T extends BaseEntity>(qb: SelectQueryBuilder<T>, searchLogic: SearchLogic): void {

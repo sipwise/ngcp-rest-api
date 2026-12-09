@@ -12,10 +12,10 @@
     "message": "Cannot delete special user '{username}'"
   },
   "ADMIN_DELETE_SELF": {
-    "message": "Cannot delete self"
+    "message": "Admins cannot delete themselves"
   },
   "ADMIN_CHANGE_PROPERTY_SELF": {
-    "message": "Cannot change own property"
+    "message": "Admins cannot change this field on their own account"
   },
   "RESELLER_ID_INVALID": {
     "message": "Invalid reseller_id"
@@ -51,7 +51,7 @@
     "message": "contract_id must be a sippeering or pstnpeering contract"
   },
   "CONTACT_CONTRACT_INVALID_LINK": {
-    "message": "The contract_id links to a customer contact"
+    "message": "The contract of a reseller must have a system contact"
   },
   "TYPE_INVALID": {
     "message": "Invalid type"
@@ -66,7 +66,7 @@
     "message": "Domain does not belong to reseller"
   },
   "FILES_LIMIT_REACHED": {
-    "message": "Files limit reached"
+    "message": "Maximum number of files reached"
   },
   "QUOTA_EXCEEDED": {
     "message": "Quota exceeded"
@@ -99,10 +99,10 @@
     "message": "Field {field} cannot be inlined, {count} items are more than the {max} allowed per {scope}, read them from {url} or use inline=auto"
   },
   "INLINE_INVALID": {
-    "message": "Invalid value {value}, expected a comma list of field names, all or auto"
+    "message": "Invalid value {value}, expected a comma separated list of field names, all or auto"
   },
   "STATISTICS_INVALID_SECTIONS": {
-    "message": "Invalid value {value}, expected a comma list of {sections}"
+    "message": "Invalid value {value}, expected a comma separated list of {sections}"
   },
   "BULK_TOO_LARGE": {
     "message": "{count} items are more than the {max} allowed per request"
@@ -153,7 +153,7 @@
     "message": "Banned"
   },
   "FILE_MIME_TYPE_NOT_SUPPORTED": {
-    "message": "File mime type not supported"
+    "message": "File MIME type is not supported"
   },
   "CSV_MALFORMED": {
     "message": "Invalid or malformed CSV content/file"
@@ -162,16 +162,16 @@
     "message": "Missing OTP"
   },
   "MISSING_OTP_WITH_REFER": {
-    "message": "Missing OTP. Refer: {refer}"
+    "message": "OTP is not set up yet, set it up at {refer}"
   },
   "INVALID_OTP": {
     "message": "Invalid OTP"
   },
   "2FA_IS_DISABLED": {
-    "message": "2FA is disabled"
+    "message": "Two-factor authentication is disabled"
   },
   "DUPLICATE_IN_CSV": {
-    "message": "Duplicate in CSV"
+    "message": "Duplicate row in the CSV file"
   },
   "TASK_AGENT_COULD_NOT_PROCESS_REQUEST": {
     "message": "Task agent could not process request"
@@ -180,16 +180,16 @@
     "message": "Contact not found"
   },
   "BILLING_PROFILE_ALREADY_TERMINATED": {
-    "message": "Billing profile already terminated"
+    "message": "Billing profile is terminated"
   },
   "CUSTOMER_CREATION_FAILED": {
     "message": "Customer creation failed"
   },
   "SETTING_PROFILE_PACKAGE_FOR_CUSTOMER_CONTRACTS_ONLY": {
-    "message": "Setting profile package is only allowed for customer contracts"
+    "message": "A profile package can only be set on customer contracts"
   },
   "CONTACT_AND_BILLING_PROFILE_PACKAGE_RESELLER_ID_MISMATCH": {
-    "message": "Contact and billing profile package reseller ID mismatch"
+    "message": "The profile package belongs to a different reseller than the contact"
   },
   "INVALID_PROFILE_PACKAGE_ID": {
     "message": "Invalid profile package ID"
@@ -204,7 +204,7 @@
     "message": "Start date must be before end date"
   },
   "NO_START_DATE_WITH_PROVIDED_END_DATE": {
-    "message": "No start date provided with provided end date"
+    "message": "An end date requires a start date"
   },
   "INVALID_BILLING_PROFILES_ARRAY": {
     "message": "The billing_profiles must be an array"
@@ -236,8 +236,8 @@
   "INVOICE_TEMPLATE_DEFAULT_NOT_FOUND": {
     "message": "Default invoice template for category '{category}' not found"
   },
-  "INVOICE_TEMPLATE_READ_ONLY": {
-    "message": "Read-only resource for authenticated role"
+  "READ_ONLY_RESOURCE": {
+    "message": "The resource is read-only for your role"
   },
   "INVOICE_TEMPLATE_INVALID_DIRECTIVES": {
     "message": "Invalid invoice template directive for category '{category}'"
@@ -249,19 +249,19 @@
     "message": "Failed to convert invoice template to pdf: {reason}"
   },
   "INVOICE_TEMPLATE_CATEGORY_IMMUTABLE": {
-    "message": "Category of an existing invoice template can not be changed"
+    "message": "Category of an existing invoice template cannot be changed"
   },
   "CONTACT_TYPE_IMMUTABLE": {
-    "message": "Contact can not be changed between a system contact (empty reseller_id) and a customer contact"
+    "message": "Contact cannot be changed between a system contact (empty reseller_id) and a customer contact"
   },
   "INVALID_BILLING_PROFILE_ID": {
     "message": "Invalid billing profile ID"
   },
   "CONTACT_AND_BILLING_PROFILE_RESELLER_ID_MISMATCH": {
-    "message": "Contact and billing profile reseller ID mismatch"
+    "message": "The billing profile belongs to a different reseller than the contact"
   },
   "CONTACT_AND_BILLING_NETWORK_RESELLER_ID_MISMATCH": {
-    "message": "Contact and billing network reseller ID mismatch"
+    "message": "The billing network belongs to a different reseller than the contact"
   },
   "INITIAL_OPEN_INTERVAL_REQUIRED": {
     "message": "An initial interval without start and stop timestamps and no billing network is required"
@@ -282,9 +282,9 @@
     "message": "Invoice template and customer_id '{id}' must belong to the same reseller"
   },
   "PEERING_RESELLER_CONTRACT_PREPAID_PROFILE": {
-    "message": "Peering/reseller contract can't be connected to a prepaid billing profile"
+    "message": "Peering and reseller contracts cannot use a prepaid billing profile"
   },
-  "VOICEMAIL_DIR_INVALID": {
+  "VOICEMAIL_FOLDER_INVALID": {
     "message": "Invalid voicemail folder '{dir}'"
   },
   "EMAIL_TEMPLATE_NOT_FOUND": {
@@ -302,14 +302,11 @@
   "PASSWORD_EXPIRED": {
     "message": "Password expired"
   },
-  "SUBSCRIBER_READ_ONLY": {
-    "message": "Read-only resource for authenticated role"
-  },
   "SUBSCRIBER_FIELD_READ_ONLY": {
-    "message": "Read-only field for authenticated role"
+    "message": "Field is read-only for your role"
   },
   "SUBSCRIBER_FIELD_IMMUTABLE": {
-    "message": "Field can not be changed"
+    "message": "Field cannot be changed"
   },
   "SUBSCRIBER_CUSTOMER_REQUIRED": {
     "message": "customer_id is required"
@@ -317,10 +314,10 @@
   "SUBSCRIBER_CUSTOMER_INVALID": {
     "message": "Invalid customer_id, no active sipaccount or pbxaccount customer"
   },
-  "SUBSCRIBER_EXISTS": {
+  "SUBSCRIBER_ALREADY_EXISTS": {
     "message": "Subscriber '{username}' already exists in the domain"
   },
-  "SUBSCRIBER_WEBUSERNAME_EXISTS": {
+  "SUBSCRIBER_WEBUSERNAME_ALREADY_EXISTS": {
     "message": "Webusername '{webusername}' already exists in the domain"
   },
   "SUBSCRIBER_DOMAIN_REQUIRED": {
@@ -336,12 +333,12 @@
     "message": "password is required"
   },
   "LICENSE_PBX_INACTIVE": {
-    "message": "PBX customers can not be changed without an active PBX license and enabled cloud PBX"
+    "message": "PBX customers cannot be changed without an active PBX license and enabled cloud PBX"
   },
   "SUBSCRIBER_PBX_FIELD_INVALID": {
-    "message": "Field is not allowed for this kind of subscriber"
+    "message": "Field is not allowed for this subscriber type"
   },
-  "SUBSCRIBER_PBX_PILOT_EXISTS": {
+  "SUBSCRIBER_PBX_PILOT_ALREADY_EXISTS": {
     "message": "Customer already has a PBX pilot subscriber"
   },
   "SUBSCRIBER_PBX_PILOT_MISSING": {
@@ -353,10 +350,10 @@
   "SUBSCRIBER_PBX_EXTENSION_REQUIRED": {
     "message": "pbx_extension is required for PBX subscribers other than the pilot"
   },
-  "SUBSCRIBER_PBX_EXTENSION_EXISTS": {
+  "SUBSCRIBER_PBX_EXTENSION_ALREADY_EXISTS": {
     "message": "pbx_extension '{extension}' already exists for this customer"
   },
-  "SUBSCRIBER_PBX_EXTENSION_RANGE": {
+  "SUBSCRIBER_PBX_EXTENSION_OUT_OF_RANGE": {
     "message": "pbx_extension is out of the customer's extension range"
   },
   "SUBSCRIBER_PBX_GROUP_INVALID": {
@@ -368,8 +365,8 @@
   "SUBSCRIBER_PRIMARY_NUMBER_REQUIRED": {
     "message": "primary_number is required"
   },
-  "SUBSCRIBER_PRIMARY_NUMBER_DERIVED": {
-    "message": "primary_number of a PBX subscriber is derived from the pilot's number and pbx_extension: {number}"
+  "SUBSCRIBER_PBX_PRIMARY_NUMBER": {
+    "message": "primary_number of a PBX subscriber is built from the pilot's number and pbx_extension: {number}"
   },
   "SUBSCRIBER_NUMBER_IN_USE": {
     "message": "Number '{number}' is already in use"
@@ -389,7 +386,7 @@
   "SUBSCRIBER_PROFILE_INVALID": {
     "message": "Invalid profile_id, no profile of the profile set"
   },
-  "SUBSCRIBER_PROFILE_UNDETERMINED": {
+  "SUBSCRIBER_PROFILE_REQUIRED": {
     "message": "The profile set has no default profile, profile_id is required"
   },
   "SUBSCRIBER_TERMINATE_SELF": {
@@ -399,7 +396,7 @@
     "message": "Cannot terminate pilot subscriber"
   },
   "SUBSCRIBER_PBX_PILOT_HAS_SUBSCRIBERS": {
-    "message": "Cannot terminate pilot subscriber when other subscribers exist"
+    "message": "Cannot terminate the pilot subscriber while the customer has other subscribers"
   },
   "INVALID_TIMEZONE": {
     "message": "tz must be an IANA time zone name (e.g. Europe/Vienna, UTC) or 'owner'"
@@ -410,7 +407,7 @@
   "INVALID_LOCAL_TIME": {
     "message": "must be a time of day HH:MM[:SS]"
   },
-  "LOCAL_TIME_OFFSET": {
+  "LOCAL_TIME_WITH_OFFSET": {
     "message": "is a platform time of day and cannot have an offset"
   },
   "AMBIGUOUS_DATE_TIME": {
@@ -419,7 +416,7 @@
   "LOCAL_DATE_TIME_NOT_STORABLE": {
     "message": "cannot be stored as platform time: it falls into a daylight saving time change of the platform timezone {zone}"
   },
-  "DATE_TIME_WILDCARD": {
+  "DATE_TIME_WILDCARD_NOT_SUPPORTED": {
     "message": "does not support wildcards"
   },
   "INVALID_BOOLEAN": {
@@ -431,19 +428,19 @@
   "INVALID_TIMEZONE_NAME": {
     "message": "must be an IANA time zone name (e.g. Europe/Vienna) or null"
   },
-  "PEERING_INBOUND_RULE_PRIORITY_EXISTS": {
+  "PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS": {
     "message": "Priority '{priority}' is already used by another inbound rule of the peering group"
   },
   "PEERING_INBOUND_RULE_CANNOT_MOVE": {
     "message": "Inbound rule cannot be moved further {direction} in the peering group"
   },
-  "REWRITE_RULE_PRIORITY_EXISTS": {
+  "REWRITE_RULE_PRIORITY_ALREADY_EXISTS": {
     "message": "Priority '{priority}' is already used by another rewrite rule of the set with the same direction and field"
   },
   "REWRITE_RULE_CANNOT_MOVE": {
     "message": "Rewrite rule cannot be moved further {direction} in its set, direction and field"
   },
-  "TIME_SET_NAME_EXISTS": {
+  "TIME_SET_NAME_ALREADY_EXISTS": {
     "message": "Time set name '{name}' already exists"
   },
   "TIME_SET_IN_USE": {

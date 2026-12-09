@@ -61,11 +61,11 @@ export class LicenseMockRepository {
         this.counts = {}
     }
 
-    readCount(kind: 'max' | 'current', name: LicenseCounter): Promise<number> {
-        return Promise.resolve(this.counts[`${kind}_${name}`] ?? -1)
+    readCount(type: 'max' | 'current', name: LicenseCounter): Promise<number> {
+        return Promise.resolve(this.counts[`${type}_${name}`] ?? -1)
     }
 
-    setCount(kind: 'max' | 'current', name: LicenseCounter, value: number): void {
-        this.counts[`${kind}_${name}`] = value
+    setCount(type: 'max' | 'current', name: LicenseCounter, value: number): void {
+        this.counts[`${type}_${name}`] = value
     }
 }

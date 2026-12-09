@@ -1,10 +1,10 @@
 import {
     changedFields,
-    derivePrimary,
     duplicateAlias,
     extInRange,
     limitReached,
     lockLevel,
+    pbxPrimaryNumber,
     poolDiff,
     readOnlyFields,
     renumber,
@@ -76,8 +76,8 @@ describe('subscriber.rules', () => {
     describe('numbers', () => {
         const pilot = {cc: 43, ac: '1', sn: '100'}
 
-        it('derives a seat number from the pilot and the extension', () => {
-            expect(derivePrimary(pilot, '22')).toEqual({cc: 43, ac: '1', sn: '10022'})
+        it('builds a seat number from the pilot and the extension', () => {
+            expect(pbxPrimaryNumber(pilot, '22')).toEqual({cc: 43, ac: '1', sn: '10022'})
         })
 
         it.each([

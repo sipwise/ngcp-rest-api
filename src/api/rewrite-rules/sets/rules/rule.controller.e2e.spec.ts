@@ -504,7 +504,7 @@ describe('Rewrite Rule', () => {
                 await db.provisioning.VoipRewriteRule.update(ruleB, {priority: 19})
                 const response = await postMove(`rules/${ruleC}`, 'up')
                 expect(response.status).toEqual(422)
-                expect((response.body.errors as ErrorEntry[]).map(e => [e.pointer, e.code])).toEqual([['/direction', 'REWRITE_RULE_PRIORITY_EXISTS']])
+                expect((response.body.errors as ErrorEntry[]).map(e => [e.pointer, e.code])).toEqual([['/direction', 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS']])
                 expect(await priorityOf(ruleC)).toEqual(20)
             })
             it('move a rule up past a tied rule', async () => {
@@ -589,15 +589,15 @@ describe('Rewrite Rule', () => {
             it('fail to create a rule with a used priority', async () => {
                 const response = await send('post', '', body(uniqSetId, 10))
                 expect(response.status).toEqual(422)
-                expect(errorsOf(response)).toEqual([['/priority', 'REWRITE_RULE_PRIORITY_EXISTS']])
+                expect(errorsOf(response)).toEqual([['/priority', 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS']])
             })
             it('fail to create rules with a used priority or equal priorities in a bulk', async () => {
                 const response = await send('post', '', [body(uniqSetId, 30), body(uniqSetId, 30), body(uniqSetId, 20)])
                 expect(response.status).toEqual(422)
                 expect(errorsOf(response)).toEqual([
-                    ['/0/priority', 'REWRITE_RULE_PRIORITY_EXISTS'],
-                    ['/1/priority', 'REWRITE_RULE_PRIORITY_EXISTS'],
-                    ['/2/priority', 'REWRITE_RULE_PRIORITY_EXISTS'],
+                    ['/0/priority', 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS'],
+                    ['/1/priority', 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS'],
+                    ['/2/priority', 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS'],
                 ])
                 expect((await db.provisioning.VoipRewriteRule.countBy({set_id: uniqSetId}))).toEqual(2)
             })
@@ -617,18 +617,18 @@ describe('Rewrite Rule', () => {
             it('fail to update a rule to a used priority with PUT', async () => {
                 const response = await send('put', `/${ruleB}`, body(uniqSetId, 10))
                 expect(response.status).toEqual(422)
-                expect(errorsOf(response)).toEqual([['/priority', 'REWRITE_RULE_PRIORITY_EXISTS']])
+                expect(errorsOf(response)).toEqual([['/priority', 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS']])
                 expect(await priorityOf(ruleB)).toEqual(20)
             })
             it('fail to update a rule to a used priority with PATCH', async () => {
                 const response = await send('patch', `/${ruleB}`, [{op: 'replace', path: '/priority', value: 10}])
                 expect(response.status).toEqual(422)
-                expect(errorsOf(response)).toEqual([['/priority', 'REWRITE_RULE_PRIORITY_EXISTS']])
+                expect(errorsOf(response)).toEqual([['/priority', 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS']])
             })
             it('fail to change the direction of a rule into a used priority, keep an unchanged rule editable', async () => {
                 let response = await send('patch', `/${ruleOut}`, [{op: 'replace', path: '/direction', value: 'in'}])
                 expect(response.status).toEqual(422)
-                expect(errorsOf(response)).toEqual([['/priority', 'REWRITE_RULE_PRIORITY_EXISTS']])
+                expect(errorsOf(response)).toEqual([['/priority', 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS']])
                 response = await send('put', `/${ruleOut}`, body(uniqSetId, 10, {direction: RewriteRuleDirection.Out, field: RewriteRuleField.Callee}))
                 expect(response.status).toEqual(200)
             })
@@ -636,12 +636,12 @@ describe('Rewrite Rule', () => {
                 let response = await send('put', '', {[ruleA]: body(uniqSetId, 15), [ruleB]: body(uniqSetId, 15)})
                 expect(response.status).toEqual(422)
                 expect(errorsOf(response)).toEqual([
-                    [`/${ruleA}/priority`, 'REWRITE_RULE_PRIORITY_EXISTS'],
-                    [`/${ruleB}/priority`, 'REWRITE_RULE_PRIORITY_EXISTS'],
+                    [`/${ruleA}/priority`, 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS'],
+                    [`/${ruleB}/priority`, 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS'],
                 ])
                 response = await send('patch', '', {[ruleB]: [{op: 'replace', path: '/priority', value: 10}]})
                 expect(response.status).toEqual(422)
-                expect(errorsOf(response)).toEqual([[`/${ruleB}/priority`, 'REWRITE_RULE_PRIORITY_EXISTS']])
+                expect(errorsOf(response)).toEqual([[`/${ruleB}/priority`, 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS']])
             })
             it('swap the priorities of two rules in a bulk PUT', async () => {
                 const response = await send('put', '', {[ruleA]: body(uniqSetId, 20), [ruleB]: body(uniqSetId, 10)})
@@ -764,7 +764,7 @@ describe('Rewrite Rule', () => {
             it('fail with a priority that the set, direction and field already use', async () => {
                 const response = await postClone(`rules/${ruleA}`, {priority: 10})
                 expect(response.status).toEqual(422)
-                expect(errorsOf(response)).toEqual([['/priority', 'REWRITE_RULE_PRIORITY_EXISTS']])
+                expect(errorsOf(response)).toEqual([['/priority', 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS']])
             })
             it('clone into another set after its highest priority', async () => {
                 const first = await postClone(`rules/${ruleA}`, {set_id: secondSetId})

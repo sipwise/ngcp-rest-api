@@ -1,6 +1,6 @@
 import {ApiHideProperty, ApiPropertyOptional} from '@nestjs/swagger'
 
-import {DateTimeField, DateTimeKind} from '~/decorators/date-time-field.decorator'
+import {DateTimeField, DateTimeType} from '~/decorators/date-time-field.decorator'
 import {ContactGender, ContactStatus} from '~/entities/internal/contact.internal.entity'
 import {dateTimeFilter} from '~/helpers/query-builder.helper'
 
@@ -81,8 +81,8 @@ export class CustomerContactSearchDto {
     @ApiHideProperty()
         _alias = {
             id: 'contact.id',
-            create_timestamp: dateTimeFilter(DateTimeKind.DateTime, 'contact.create_timestamp'),
-            modify_timestamp: dateTimeFilter(DateTimeKind.DateTime, 'contact.modify_timestamp'),
-            terminate_timestamp: dateTimeFilter(DateTimeKind.DateTime, 'contact.terminate_timestamp'),
+            create_timestamp: dateTimeFilter(DateTimeType.DateTime, 'contact.create_timestamp'),
+            modify_timestamp: dateTimeFilter(DateTimeType.DateTime, 'contact.modify_timestamp'),
+            terminate_timestamp: dateTimeFilter(DateTimeType.DateTime, 'contact.terminate_timestamp'),
         }
 }

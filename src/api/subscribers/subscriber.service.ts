@@ -17,13 +17,13 @@ import {SubscriberRedisRepository} from './repositories/subscriber.redis.reposit
 import {
     SubscriberField,
     changedFields,
-    derivePrimary,
     duplicateAlias,
     extInRange,
     immutableFields,
     limitReached,
     lockLevel,
     numberString,
+    pbxPrimaryNumber,
     poolDiff,
     readOnlyFields,
     renumber,
@@ -279,7 +279,7 @@ export class SubscriberService implements CrudService<internal.Subscriber> {
         const pilot = pbx ? await this.withLazyFields(await this.subscriberRepo.readPilot(customer.id)) : undefined
         const subscriberadmin = sr.user.role == RbacRole.subscriberadmin
         const poolOwner = subscriberadmin ? pbx ? pilot : ctx.caller : undefined
-        const domain = await this.resolveDomain(s, customer, sr, ctx, pilot, at)
+        const domain = await this.getDomain(s, customer, sr, ctx, pilot, at)
         const errors = new ApiErrors()
 
         await this.checkSubscriberLimits(s, customer, ctx, at)
@@ -291,16 +291,16 @@ export class SubscriberService implements CrudService<internal.Subscriber> {
         if (subscriberadmin)
             await this.checkSubscriberadminCreateFields(s, pilot, at, errors)
         else
-            await this.resolveProfile(s, undefined, customer, at, errors)
+            await this.checkProfile(s, undefined, customer, at, errors)
         s.administrative = !!s.administrative
         s.externalId ??= null
         s.isPbxPilot = !!s.isPbxPilot
         s.isPbxGroup = !!s.isPbxGroup
 
         if (await this.subscriberRepo.existsUsername(s.username, domain.id))
-            errors.add(this.i18n.t('errors.SUBSCRIBER_EXISTS', {args: {username: s.username}}), at('username'))
+            errors.add(this.i18n.t('errors.SUBSCRIBER_ALREADY_EXISTS', {args: {username: s.username}}), at('username'))
         if (s.webusername && await this.subscriberRepo.existsWebusername(s.webusername, domain.provisioningId))
-            errors.add(this.i18n.t('errors.SUBSCRIBER_WEBUSERNAME_EXISTS', {args: {webusername: s.webusername}}), at('webusername'))
+            errors.add(this.i18n.t('errors.SUBSCRIBER_WEBUSERNAME_ALREADY_EXISTS', {args: {webusername: s.webusername}}), at('webusername'))
         const refs = await this.checkPbxFields(s, undefined, customer, pilot, at, errors)
         const numbers = await this.planNumberChanges(s, undefined, customer, pilot, poolOwner, at, errors)
         const plan: SubscriberWritePlan = {
@@ -343,7 +343,7 @@ export class SubscriberService implements CrudService<internal.Subscriber> {
      * Domain of a new subscriber: domain or domain_id for admin roles; a subscriberadmin's subscribers get the
      * pilot's domain (PBX) or its own unless given (non-PBX). It must belong to the customer's reseller.
      */
-    private async resolveDomain(s: internal.Subscriber, customer: SubscriberCustomer, sr: ServiceRequest, ctx: WriteContext, pilot: internal.Subscriber | undefined, at: Pointer): Promise<SubscriberDomain> {
+    private async getDomain(s: internal.Subscriber, customer: SubscriberCustomer, sr: ServiceRequest, ctx: WriteContext, pilot: internal.Subscriber | undefined, at: Pointer): Promise<SubscriberDomain> {
         const pointer = s.domainId != undefined ? at('domainId') : at('domain')
         let ref = s.domainId != undefined ? {id: s.domainId} : s.domain ? {name: s.domain} : undefined
         if (sr.user.role == RbacRole.subscriberadmin) {
@@ -372,7 +372,7 @@ export class SubscriberService implements CrudService<internal.Subscriber> {
             profileSetId = pilot.profileSetId
             profileId = (await this.subscriberRepo.readProfiles(profileSetId)).find(p => p.setDefault)?.id ?? null
             if (profileId == null)
-                errors.add(this.i18n.t('errors.SUBSCRIBER_PROFILE_UNDETERMINED'), at('profileId'))
+                errors.add(this.i18n.t('errors.SUBSCRIBER_PROFILE_REQUIRED'), at('profileId'))
         }
         const readOnly: ErrorMessage = this.i18n.t('errors.SUBSCRIBER_FIELD_READ_ONLY')
         if (s.administrative)
@@ -470,10 +470,10 @@ export class SubscriberService implements CrudService<internal.Subscriber> {
         const poolOwner = sr.user.role == RbacRole.subscriberadmin ? pbx ? pilot : ctx.caller : undefined
         if (s.webusername && s.webusername != old.webusername
             && await this.subscriberRepo.existsWebusername(s.webusername, old.provisioningDomainId, old.provisioningId))
-            errors.add(this.i18n.t('errors.SUBSCRIBER_WEBUSERNAME_EXISTS', {args: {webusername: s.webusername}}), at('webusername'))
+            errors.add(this.i18n.t('errors.SUBSCRIBER_WEBUSERNAME_ALREADY_EXISTS', {args: {webusername: s.webusername}}), at('webusername'))
         const refs = await this.checkPbxFields(s, old, customer, pilot, at, errors)
         if (!subscriberRoles.includes(sr.user.role))
-            await this.resolveProfile(s, old, customer, at, errors)
+            await this.checkProfile(s, old, customer, at, errors)
         const numbers = await this.planNumberChanges(s, old, customer, pilot, poolOwner, at, errors)
         const plan: SubscriberWritePlan = {
             subscriber: s,
@@ -601,12 +601,12 @@ export class SubscriberService implements CrudService<internal.Subscriber> {
         }
         if (sr.user.role == RbacRole.subscriberadmin && target?.id != sr.user.id
             && !this.app.config.privileges.subscriberadmin.subscribers.includes('write'))
-            throw apiError(this.i18n.t('errors.SUBSCRIBER_READ_ONLY'), pointer, HttpStatus.FORBIDDEN)
+            throw apiError(this.i18n.t('errors.READ_ONLY_RESOURCE'), pointer, HttpStatus.FORBIDDEN)
     }
 
     /**
-     * PBX rules: pilot, extension (required, unique, in range), group and member ids; PBX fields of other kinds of
-     * subscribers are rejected
+     * PBX rules: pilot, extension (required, unique, in range), group and member ids; PBX fields of other subscriber
+     * types are rejected
      * @returns the groups (members) or members (groups) to write, if they change
      */
     private async checkPbxFields(s: internal.Subscriber, old: internal.Subscriber | undefined, customer: SubscriberCustomer, pilot: internal.Subscriber | undefined, at: Pointer, errors: ApiErrors): Promise<Pick<SubscriberWritePlan, 'groups' | 'members'>> {
@@ -626,7 +626,7 @@ export class SubscriberService implements CrudService<internal.Subscriber> {
         const isGroup = !!s.isPbxGroup
         if (!old) {
             if (pilot && isPilot)
-                errors.add(this.i18n.t('errors.SUBSCRIBER_PBX_PILOT_EXISTS'), at('isPbxPilot'))
+                errors.add(this.i18n.t('errors.SUBSCRIBER_PBX_PILOT_ALREADY_EXISTS'), at('isPbxPilot'))
             if (!pilot && !isPilot)
                 errors.add(this.i18n.t('errors.SUBSCRIBER_PBX_PILOT_MISSING'), at('isPbxPilot'))
             if (isPilot && isGroup)
@@ -643,12 +643,12 @@ export class SubscriberService implements CrudService<internal.Subscriber> {
             if (!s.pbxExtension)
                 errors.add(this.i18n.t('errors.SUBSCRIBER_PBX_EXTENSION_REQUIRED'), at('pbxExtension'))
             else if (extensionChanged && await this.subscriberRepo.extensionInUse(customer.id, s.pbxExtension, old?.id))
-                errors.add(this.i18n.t('errors.SUBSCRIBER_PBX_EXTENSION_EXISTS', {args: {extension: s.pbxExtension}}), at('pbxExtension'))
+                errors.add(this.i18n.t('errors.SUBSCRIBER_PBX_EXTENSION_ALREADY_EXISTS', {args: {extension: s.pbxExtension}}), at('pbxExtension'))
             if (pilot && !pilot.primaryNumber)
                 errors.add(this.i18n.t('errors.SUBSCRIBER_PBX_PILOT_NO_NUMBER'), at('primaryNumber'))
         }
         if (extensionChanged && !extInRange(s.pbxExtension, customer.extRangeMin, customer.extRangeMax))
-            errors.add(this.i18n.t('errors.SUBSCRIBER_PBX_EXTENSION_RANGE'), at('pbxExtension'))
+            errors.add(this.i18n.t('errors.SUBSCRIBER_PBX_EXTENSION_OUT_OF_RANGE'), at('pbxExtension'))
 
         const result: Pick<SubscriberWritePlan, 'groups' | 'members'> = {}
         if (!isGroup && !isPilot && (old ? !sameValue('pbxGroupIds', old, s) : isSet('pbxGroupIds'))) {
@@ -676,17 +676,17 @@ export class SubscriberService implements CrudService<internal.Subscriber> {
     }
 
     /**
-     * Numbers to assign and release. A PBX subscriber's primary number is derived from the pilot's; a
+     * Numbers to assign and release. A PBX subscriber's primary number is built from the pilot's; a
      * subscriberadmin takes numbers from the pool (PBX: the pilot's aliases, else its own) and gives them back.
      * @returns undefined when the numbers don't change
      */
     private async planNumberChanges(s: internal.Subscriber, old: internal.Subscriber | undefined, customer: SubscriberCustomer, pilot: internal.Subscriber | undefined, poolOwner: internal.Subscriber | undefined, at: Pointer, errors: ApiErrors): Promise<SubscriberWritePlan['numbers']> {
         const pbx = customer.productClass == ProductClass.PbxAccount
         if (pbx && !s.isPbxPilot && pilot?.primaryNumber && s.pbxExtension) {
-            const derived = derivePrimary(pilot.primaryNumber, s.pbxExtension)
-            if (s.primaryNumber && !sameNumber(s.primaryNumber, derived) && !sameNumber(s.primaryNumber, old?.primaryNumber))
-                errors.add(this.i18n.t('errors.SUBSCRIBER_PRIMARY_NUMBER_DERIVED', {args: {number: numberString(derived)}}), at('primaryNumber'))
-            s.primaryNumber = derived
+            const pbxNumber = pbxPrimaryNumber(pilot.primaryNumber, s.pbxExtension)
+            if (s.primaryNumber && !sameNumber(s.primaryNumber, pbxNumber) && !sameNumber(s.primaryNumber, old?.primaryNumber))
+                errors.add(this.i18n.t('errors.SUBSCRIBER_PBX_PRIMARY_NUMBER', {args: {number: numberString(pbxNumber)}}), at('primaryNumber'))
+            s.primaryNumber = pbxNumber
         }
         if (!s.primaryNumber && (!pbx || s.isPbxPilot))
             errors.add(this.i18n.t('errors.SUBSCRIBER_PRIMARY_NUMBER_REQUIRED'), at('primaryNumber'))
@@ -749,10 +749,10 @@ export class SubscriberService implements CrudService<internal.Subscriber> {
     }
 
     /**
-     * Profile of the customer's reseller's profile set: the given one or the set's default; resolved only when set
+     * Profile of the customer's reseller's profile set: the given one or the set's default; checked only when set
      * or profile change
      */
-    private async resolveProfile(s: internal.Subscriber, old: internal.Subscriber | undefined, customer: SubscriberCustomer, at: Pointer, errors: ApiErrors): Promise<void> {
+    private async checkProfile(s: internal.Subscriber, old: internal.Subscriber | undefined, customer: SubscriberCustomer, at: Pointer, errors: ApiErrors): Promise<void> {
         if (old && sameValue('profileSetId', old, s) && sameValue('profileId', old, s))
             return
         if (s.profileSetId == null) {
@@ -775,7 +775,7 @@ export class SubscriberService implements CrudService<internal.Subscriber> {
         }
         const profile = profiles.find(p => p.setDefault)
         if (!profile)
-            errors.add(this.i18n.t('errors.SUBSCRIBER_PROFILE_UNDETERMINED'), at('profileId'))
+            errors.add(this.i18n.t('errors.SUBSCRIBER_PROFILE_REQUIRED'), at('profileId'))
         else
             s.profileId = profile.id
     }

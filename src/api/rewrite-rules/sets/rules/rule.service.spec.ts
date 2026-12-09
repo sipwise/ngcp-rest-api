@@ -150,7 +150,7 @@ describe('RewriteRuleService', () => {
         it('rejects the priority of an existing rule of the set, direction and field', async () => {
             const rules = [rule({priority: 4})]
             const err = await failure(() => create(rules, {}))
-            expect(errorEntries(err)).toEqual([['/priority', 'REWRITE_RULE_PRIORITY_EXISTS']])
+            expect(errorEntries(err)).toEqual([['/priority', 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS']])
             expect(err.errorList[0].message).toContain('4')
             expect((await ruleRepo.readAll(makeSr({})))[1]).toEqual(13)
         })
@@ -159,8 +159,8 @@ describe('RewriteRuleService', () => {
             const rules = [rule({priority: 40}), rule({priority: 40, setId: 2}), rule({priority: 40})]
             const err = await failure(() => create(rules))
             expect(errorEntries(err)).toEqual([
-                ['/0/priority', 'REWRITE_RULE_PRIORITY_EXISTS'],
-                ['/2/priority', 'REWRITE_RULE_PRIORITY_EXISTS'],
+                ['/0/priority', 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS'],
+                ['/2/priority', 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS'],
             ])
         })
     })
@@ -191,7 +191,7 @@ describe('RewriteRuleService', () => {
         it('checks a partial update (PATCH) against the stored set, direction and field', async () => {
             const partial = (props: Partial<internal.RewriteRule>): internal.RewriteRule => Object.assign(new internal.RewriteRule(), props)
             const err = await failure(() => update({1: partial({id: 1, priority: 2})}, {id: '1'}))
-            expect(errorEntries(err)).toEqual([['/priority', 'REWRITE_RULE_PRIORITY_EXISTS']])
+            expect(errorEntries(err)).toEqual([['/priority', 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS']])
             await update({1: partial({id: 1, priority: 10})}, {id: '1'})
             await update({7: partial({id: 7, description: 'changed'})}, {id: '7'})
             expect(await priorities(makeSr({}))).toMatchObject({1: 10})
@@ -199,28 +199,28 @@ describe('RewriteRuleService', () => {
 
         it('rejects a priority change into a used priority', async () => {
             const err = await failure(() => update({1: rule({id: 1, priority: 2})}, {id: '1'}))
-            expect(errorEntries(err)).toEqual([['/priority', 'REWRITE_RULE_PRIORITY_EXISTS']])
+            expect(errorEntries(err)).toEqual([['/priority', 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS']])
             expect(await priorities(makeSr({}))).toMatchObject({1: 1, 2: 2})
         })
 
         it('rejects a direction change into a used priority', async () => {
             const err = await failure(() => update({5: rule({id: 5, direction: In, priority: 2})}))
-            expect(errorEntries(err)).toEqual([['/5/priority', 'REWRITE_RULE_PRIORITY_EXISTS']])
+            expect(errorEntries(err)).toEqual([['/5/priority', 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS']])
         })
 
         it('rejects a field change into a used priority', async () => {
             const err = await failure(() => update({6: rule({id: 6, field: Callee, priority: 2})}))
-            expect(errorEntries(err)).toEqual([['/6/priority', 'REWRITE_RULE_PRIORITY_EXISTS']])
+            expect(errorEntries(err)).toEqual([['/6/priority', 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS']])
         })
 
         it('rejects a set change into a used priority', async () => {
             const err = await failure(() => update({7: rule({id: 7, setId: 1, priority: 4})}))
-            expect(errorEntries(err)).toEqual([['/7/priority', 'REWRITE_RULE_PRIORITY_EXISTS']])
+            expect(errorEntries(err)).toEqual([['/7/priority', 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS']])
         })
 
         it('rejects a priority change into the priority of an unchanged rule of the request', async () => {
             const err = await failure(() => update({1: rule({id: 1, priority: 2}), 2: rule({id: 2, priority: 2})}))
-            expect(errorEntries(err)).toEqual([['/1/priority', 'REWRITE_RULE_PRIORITY_EXISTS']])
+            expect(errorEntries(err)).toEqual([['/1/priority', 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS']])
         })
 
         it('locks the old and the new sets of the changed rules', async () => {
@@ -256,7 +256,7 @@ describe('RewriteRuleService', () => {
 
         it('rejects a priority another rule of the set, direction and field uses', async () => {
             const err = await failure(() => clone(2, {priority: 3}))
-            expect(errorEntries(err)).toEqual([['/priority', 'REWRITE_RULE_PRIORITY_EXISTS']])
+            expect(errorEntries(err)).toEqual([['/priority', 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS']])
         })
 
         it('copies into the set of the overrides, after its highest priority', async () => {
@@ -332,7 +332,7 @@ describe('RewriteRuleService', () => {
 
         it('rejects a tie shift into a used priority', async () => {
             const err = await failure(() => move(13, Up))
-            expect(errorEntries(err)).toEqual([['/direction', 'REWRITE_RULE_PRIORITY_EXISTS']])
+            expect(errorEntries(err)).toEqual([['/direction', 'REWRITE_RULE_PRIORITY_ALREADY_EXISTS']])
             expect(err.errorList[0].message).toContain('4')
             expect(await priorities(makeSr({}))).toMatchObject({11: 4, 12: 5, 13: 5})
         })

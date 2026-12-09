@@ -158,7 +158,7 @@ export class InvoiceTemplateService implements CrudService<internal.InvoiceTempl
 
     private checkWriteAccess(sr: ServiceRequest): void {
         if (readOnlyRoles.includes(sr.user.role)) {
-            throw new ForbiddenException(this.i18n.t('errors.INVOICE_TEMPLATE_READ_ONLY'))
+            throw new ForbiddenException(this.i18n.t('errors.READ_ONLY_RESOURCE'))
         }
     }
 

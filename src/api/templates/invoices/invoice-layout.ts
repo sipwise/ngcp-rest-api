@@ -41,14 +41,14 @@ export type LayoutMarker = typeof layoutMarkers[number]
 export const markerPattern = /<!--@([a-z-]+)-->/g
 
 /**
- * Derived values that can be used in templates in addition to the invoice variables
+ * Extra values that can be used in templates in addition to the invoice variables
  */
-export const derivedVariables = ['fixfee', 'zonefee', 'netfee', 'vatfee', 'allfee', 'cur', 'p_start', 'p_end'] as const
+export const extraVariables = ['fixfee', 'zonefee', 'netfee', 'vatfee', 'allfee', 'cur', 'p_start', 'p_end'] as const
 
 /**
- * Derived values of the invoice variables, for the did category the zone fee is replaced per did while rendering
+ * Extra values computed from the invoice variables, for the did category the zone fee is replaced per did while rendering
  */
-export function getDerivedVariables(vars: Record<string, unknown>, zone: string): Record<typeof derivedVariables[number], unknown> {
+export function getExtraVariables(vars: Record<string, unknown>, zone: string): Record<typeof extraVariables[number], unknown> {
     const invoice = isObject(vars.invoice) ? vars.invoice : {}
     const billprof = isObject(vars.billprof) ? vars.billprof : {}
     const zones = isObject(vars.zones) ? vars.zones : {}
@@ -135,7 +135,7 @@ function maskNumber(value: unknown): string {
 }
 
 /**
- * Formats the derived date value of the invoice period (RFC 3339 strings) in the zone
+ * Formats the computed date value of the invoice period (RFC 3339 strings) in the zone
  */
 function periodDate(value: unknown, zone: string): string {
     const d = new Date(str(value))
@@ -204,7 +204,7 @@ function parseTemplate(template: string): {nodes: Node[], background: string} {
 class Renderer {
     private readonly out: string[] = []
     private readonly aux: Values = {page: 1}
-    private readonly derived: Values = {}
+    private readonly extra: Values = {}
     private did: unknown
 
     constructor(
@@ -213,7 +213,7 @@ class Renderer {
         private readonly background: string,
         private readonly zone: string,
     ) {
-        Object.assign(this.derived, getDerivedVariables(vars, zone))
+        Object.assign(this.extra, getExtraVariables(vars, zone))
     }
 
     run(nodes: Node[]): string {
@@ -231,7 +231,7 @@ class Renderer {
                     const list = this.vars.did_zones
                     for (const item of Array.isArray(list) ? list : []) {
                         this.did = item
-                        this.derived.zonefee = moneyFormat(isObject(item) ? item.totalcost : 0)
+                        this.extra.zonefee = moneyFormat(isObject(item) ? item.totalcost : 0)
                         this.exec(node.body)
                     }
                     break
@@ -325,7 +325,7 @@ class Renderer {
         const parts = path.split('.')
         let value: unknown = parts[0] == 'aux' ? this.aux
             : parts[0] == 'did' ? this.did
-                : Object.hasOwn(this.derived, parts[0]) ? this.derived[parts[0]]
+                : Object.hasOwn(this.extra, parts[0]) ? this.extra[parts[0]]
                     : Object.hasOwn(this.vars, parts[0]) ? this.vars[parts[0]] : undefined
         for (const part of parts.slice(1)) {
             if (Array.isArray(value))

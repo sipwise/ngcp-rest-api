@@ -166,7 +166,7 @@ export function changedFields(
     )
 }
 
-export function derivePrimary(
+export function pbxPrimaryNumber(
     pilotPrimary: SubscriberNumber,
     extension: string,
 ): SubscriberNumber {

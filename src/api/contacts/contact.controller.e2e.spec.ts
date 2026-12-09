@@ -412,7 +412,7 @@ describe('Contact', () => {
                     .set('Content-Type', 'application/json-patch+json')
                     .send([{op: 'replace', path: '/reseller_id', value: null}])
                 expect(response.status).toEqual(422)
-                expect(JSON.stringify(response.body)).toContain('can not be changed between a system contact')
+                expect(JSON.stringify(response.body)).toContain('cannot be changed between a system contact')
             })
             it('reject timestamps in adjust', async () => {
                 const before = await request(app.getHttpServer())

@@ -354,8 +354,8 @@ describe('Peering Inbound Rule', () => {
                     .set('Content-Type', 'application/json')
                     .send({...rulePost(3), priority: 20})
                 expect(response.status).toEqual(422)
-                expect(response.body.errorCode).toEqual('PEERING_INBOUND_RULE_PRIORITY_EXISTS')
-                expect(pointers(response)).toEqual([['/priority', 'PEERING_INBOUND_RULE_PRIORITY_EXISTS']])
+                expect(response.body.errorCode).toEqual('PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS')
+                expect(pointers(response)).toEqual([['/priority', 'PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS']])
             })
             it('fail to create rules with the same priority in one request', async () => {
                 const response = await request(app.getHttpServer())
@@ -366,8 +366,8 @@ describe('Peering Inbound Rule', () => {
                     .send([rulePost(3), {...rulePost(4), priority: 30}])
                 expect(response.status).toEqual(422)
                 expect(pointers(response)).toEqual([
-                    ['/0/priority', 'PEERING_INBOUND_RULE_PRIORITY_EXISTS'],
-                    ['/1/priority', 'PEERING_INBOUND_RULE_PRIORITY_EXISTS'],
+                    ['/0/priority', 'PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS'],
+                    ['/1/priority', 'PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS'],
                 ])
                 expect(await db.provisioning.VoipPeeringInboundRule.countBy({group_id: groupId})).toEqual(2)
             })
@@ -379,7 +379,7 @@ describe('Peering Inbound Rule', () => {
                     .set('Content-Type', 'application/json')
                     .send({...rulePost(2), priority: 10})
                 expect(response.status).toEqual(422)
-                expect(pointers(response)).toEqual([['/priority', 'PEERING_INBOUND_RULE_PRIORITY_EXISTS']])
+                expect(pointers(response)).toEqual([['/priority', 'PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS']])
             })
             it('fail to update rules to the same priority in one request', async () => {
                 const response = await request(app.getHttpServer())
@@ -393,8 +393,8 @@ describe('Peering Inbound Rule', () => {
                     })
                 expect(response.status).toEqual(422)
                 expect(pointers(response)).toEqual([
-                    [`/${createdIds[0]}/priority`, 'PEERING_INBOUND_RULE_PRIORITY_EXISTS'],
-                    [`/${createdIds[1]}/priority`, 'PEERING_INBOUND_RULE_PRIORITY_EXISTS'],
+                    [`/${createdIds[0]}/priority`, 'PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS'],
+                    [`/${createdIds[1]}/priority`, 'PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS'],
                 ])
             })
             it('swap the priorities of two rules in one request', async () => {
@@ -420,7 +420,7 @@ describe('Peering Inbound Rule', () => {
                     .set('Content-Type', 'application/json-patch+json')
                     .send([{op: 'replace', path: '/priority', value: 10}])
                 expect(response.status).toEqual(422)
-                expect(pointers(response)).toEqual([['/priority', 'PEERING_INBOUND_RULE_PRIORITY_EXISTS']])
+                expect(pointers(response)).toEqual([['/priority', 'PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS']])
             })
             it('fail to adjust rules to the same priority in one request', async () => {
                 const response = await request(app.getHttpServer())
@@ -434,8 +434,8 @@ describe('Peering Inbound Rule', () => {
                     })
                 expect(response.status).toEqual(422)
                 expect(pointers(response)).toEqual([
-                    [`/${createdIds[0]}/priority`, 'PEERING_INBOUND_RULE_PRIORITY_EXISTS'],
-                    [`/${createdIds[1]}/priority`, 'PEERING_INBOUND_RULE_PRIORITY_EXISTS'],
+                    [`/${createdIds[0]}/priority`, 'PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS'],
+                    [`/${createdIds[1]}/priority`, 'PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS'],
                 ])
             })
             it('fail to adjust a rule into a group where its priority is used', async () => {
@@ -446,7 +446,7 @@ describe('Peering Inbound Rule', () => {
                     .set('Content-Type', 'application/json-patch+json')
                     .send({[otherGroupRuleId]: [{op: 'replace', path: '/group_id', value: groupId}]})
                 expect(response.status).toEqual(422)
-                expect(pointers(response)).toEqual([[`/${otherGroupRuleId}/priority`, 'PEERING_INBOUND_RULE_PRIORITY_EXISTS']])
+                expect(pointers(response)).toEqual([[`/${otherGroupRuleId}/priority`, 'PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS']])
                 const rule = await db.provisioning.VoipPeeringInboundRule.findOneByOrFail({id: otherGroupRuleId})
                 expect(rule.group_id).toEqual(otherGroupId)
             })
@@ -571,7 +571,7 @@ describe('Peering Inbound Rule', () => {
                     .set('Content-Type', 'application/json')
                     .send({direction: 'up'})
                 expect(response.status).toEqual(422)
-                expect(response.body.errors.map((e: ErrorEntry) => [e.pointer, e.code])).toEqual([['/direction', 'PEERING_INBOUND_RULE_PRIORITY_EXISTS']])
+                expect(response.body.errors.map((e: ErrorEntry) => [e.pointer, e.code])).toEqual([['/direction', 'PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS']])
                 expect(await priorityOf(thirdRuleId)).toEqual(20)
             })
             it('move a rule up past a tied rule', async () => {

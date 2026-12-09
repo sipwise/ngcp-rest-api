@@ -3,7 +3,7 @@ import {ApiHideProperty, ApiPropertyOptional} from '@nestjs/swagger'
 import {AdminResponseDto} from './admin-response.dto'
 
 import {RbacRole, adminRoles} from '~/config/constants.config'
-import {DateTimeField, DateTimeKind} from '~/decorators/date-time-field.decorator'
+import {DateTimeField, DateTimeType} from '~/decorators/date-time-field.decorator'
 import {dateTimeFilter} from '~/helpers/query-builder.helper'
 
 export class AdminSearchDto implements AdminResponseDto {
@@ -43,6 +43,6 @@ export class AdminSearchDto implements AdminResponseDto {
     @ApiHideProperty()
         _alias = {
             id: 'admin.id',
-            password_last_modify_time: dateTimeFilter(DateTimeKind.DateTime, 'admin.saltedpass_modify_timestamp'),
+            password_last_modify_time: dateTimeFilter(DateTimeType.DateTime, 'admin.saltedpass_modify_timestamp'),
         }
 }

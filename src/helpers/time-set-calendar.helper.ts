@@ -4,7 +4,7 @@ import ICAL from 'ical.js'
 
 import {ErrorEntry, ValidationFailedException, errorMessage, formatValidationErrors} from '~/helpers/errors.helper'
 import {checkWriteItemsLimit} from '~/helpers/request-limits.helper'
-import {canonicalTimezone, platformTimezone} from '~/helpers/timezone.helper'
+import {ianaTimezone, platformTimezone} from '~/helpers/timezone.helper'
 import {validate} from '~/helpers/validate.helper'
 import {forEachYield, mapYield} from '~/helpers/yield.helper'
 
@@ -205,7 +205,7 @@ function convertTime(value: unknown, tzid: string | undefined, name: string, con
     if (!match.groups.time || !tzid)
         return formatTime(local)
 
-    const zone = canonicalTimezone(tzid)
+    const zone = ianaTimezone(tzid)
     if (zone)
         return toPlatformTime(local.toZonedDateTime(zone, {disambiguation: 'compatible'}), context)
 

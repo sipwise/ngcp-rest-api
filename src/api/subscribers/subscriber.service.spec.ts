@@ -246,7 +246,7 @@ describe('SubscriberService', () => {
         it('rejects a subscriberadmin of a SIP customer without the write privilege with 403', async () => {
             const err = await failure(service.create([sipSubscriber({customerId: undefined})], makeSr(user(RbacRole.subscriberadmin, {id: 1, customer_id: 10}))))
             expect(err.getStatus()).toBe(403)
-            expect(err.errorList[0].code).toBe('SUBSCRIBER_READ_ONLY')
+            expect(err.errorList[0].code).toBe('READ_ONLY_RESOURCE')
         })
 
         it('lets a subscriberadmin with the write privilege take numbers from its own pool', async () => {
@@ -388,7 +388,7 @@ describe('SubscriberService', () => {
         it('rejects a subscriberadmin of a SIP customer without the write privilege with 403', async () => {
             const err = await failure([2], user(RbacRole.subscriberadmin, {id: 1, customer_id: 10}))
             expect(err.getStatus()).toBe(403)
-            expect(err.errorList[0].code).toBe('SUBSCRIBER_READ_ONLY')
+            expect(err.errorList[0].code).toBe('READ_ONLY_RESOURCE')
         })
 
         it('lets a subscriberadmin with the write privilege terminate another subscriber', async () => {

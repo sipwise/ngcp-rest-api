@@ -119,7 +119,7 @@ export class PeeringInboundRuleService implements CrudService<internal.VoipPeeri
             if (rule.priority < 1)
                 throw apiError(this.i18n.t('errors.PEERING_INBOUND_RULE_CANNOT_MOVE', {args: {direction}}), '/direction')
             if ((await this.ruleRepo.readPriorityConflicts([rule], [rule.id])).length)
-                throw apiError(this.i18n.t('errors.PEERING_INBOUND_RULE_PRIORITY_EXISTS', {args: {priority: rule.priority}}), '/direction')
+                throw apiError(this.i18n.t('errors.PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS', {args: {priority: rule.priority}}), '/direction')
             changed = [rule]
         }
 
@@ -174,7 +174,7 @@ export class PeeringInboundRuleService implements CrudService<internal.VoipPeeri
         const errors = new ApiErrors()
         await forEachYield(checked, ([key, rule]) => {
             if (requestCounts.get(slot(rule)) > 1 || usedSlots.has(slot(rule)))
-                errors.add(this.i18n.t('errors.PEERING_INBOUND_RULE_PRIORITY_EXISTS', {args: {priority: rule.priority}}), itemPointer(sr, key, rule, 'priority'))
+                errors.add(this.i18n.t('errors.PEERING_INBOUND_RULE_PRIORITY_ALREADY_EXISTS', {args: {priority: rule.priority}}), itemPointer(sr, key, rule, 'priority'))
         })
         errors.throwIfAny()
     }

@@ -70,7 +70,7 @@ export const swaggerSearchJs = `
         const spec = window.ui && window.ui.specSelectors.specJson().toJS()
         if (spec) {
             for (const tag of spec.tags || [])
-                items.push({kind: 'tag', tag: tag.name, title: tag.name, text: tag.description || ''})
+                items.push({type: 'tag', tag: tag.name, title: tag.name, text: tag.description || ''})
             for (const [path, ops] of Object.entries(spec.paths || {}))
                 for (const method of METHODS) {
                     const op = ops[method]
@@ -78,18 +78,18 @@ export const swaggerSearchJs = `
                         continue
                     const tags = op.tags || ['default']
                     const params = (op.parameters || []).map(param => param.name || '')
-                    items.push({kind: 'operation', method, path, tag: tags[0], title: path, summary: op.summary || '',
+                    items.push({type: 'operation', method, path, tag: tags[0], title: path, summary: op.summary || '',
                         text: [method, op.summary, op.operationId, ...tags, ...params].join(' ')})
                 }
         }
         document.querySelectorAll('.swagger-ui .guide-panel').forEach(panel => {
             const tab = document.querySelector('.swagger-ui .guide-nav-tab[data-tab="' + panel.dataset.tab + '"]')
             const chapter = tab ? tab.textContent : panel.dataset.tab
-            let section = {kind: 'guide', tab: panel.dataset.tab, chapter, title: chapter, heading: null, nodes: [], text: ''}
+            let section = {type: 'guide', tab: panel.dataset.tab, chapter, title: chapter, heading: null, nodes: [], text: ''}
             const sections = [section]
             for (const node of panel.children) {
                 if (node.nodeName == 'H3' || node.nodeName == 'H4') {
-                    section = {kind: 'guide', tab: panel.dataset.tab, chapter, title: node.textContent, heading: node, nodes: [], text: ''}
+                    section = {type: 'guide', tab: panel.dataset.tab, chapter, title: node.textContent, heading: node, nodes: [], text: ''}
                     sections.push(section)
                 } else if (!node.matches('pre, .guide-sections') && !node.querySelector('pre')) {
                     section.nodes.push(node)
@@ -122,7 +122,7 @@ export const swaggerSearchJs = `
             scored.push({item, score})
         }
         scored.sort((a, b) => b.score - a.score)
-        return GROUPS.map(([kind, label]) => ({label: window.ngcpText(label), items: scored.filter(s => s.item.kind == kind).slice(0, LIMITS[kind]).map(s => s.item)}))
+        return GROUPS.map(([type, label]) => ({label: window.ngcpText(label), items: scored.filter(s => s.item.type == type).slice(0, LIMITS[type]).map(s => s.item)}))
             .filter(group => group.items.length)
     }
 
@@ -193,9 +193,9 @@ export const swaggerSearchJs = `
     }
 
     function go(item, terms) {
-        if (item.kind == 'operation')
+        if (item.type == 'operation')
             openOperation(item)
-        else if (item.kind == 'tag')
+        else if (item.type == 'tag')
             openTag(item.tag, scrollTo)
         else {
             selectTab(item.tab)
@@ -213,18 +213,18 @@ export const swaggerSearchJs = `
         row.setAttribute('role', 'option')
         const line = el('div', 'search-line')
         let text = ''
-        if (item.kind == 'operation') {
+        if (item.type == 'operation') {
             line.append(el('span', 'search-method search-method-' + item.method, item.method.toUpperCase()))
             line.append(el('span', 'search-title search-path'))
             line.lastChild.append(marked(item.path, terms))
             line.append(el('span', 'search-tag', item.tag))
             text = item.summary
         } else {
-            if (item.kind == 'guide')
+            if (item.type == 'guide')
                 line.append(el('span', 'search-chapter', item.chapter))
             line.append(el('span', 'search-title'))
             line.lastChild.append(marked(item.title, terms))
-            text = item.kind == 'guide' ? snippet(item.text, terms) : item.text
+            text = item.type == 'guide' ? snippet(item.text, terms) : item.text
         }
         row.append(line)
         if (text) {

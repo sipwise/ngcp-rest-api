@@ -7,7 +7,7 @@ import {
     InvoiceTemplateInvoiceVars,
 } from './invoice-vars.dto'
 
-import {getDerivedVariables} from '~/api/templates/invoices/invoice-layout'
+import {getExtraVariables} from '~/api/templates/invoices/invoice-layout'
 import {InvoiceTemplateSubstitutionVars} from '~/api/templates/invoices/invoice-template.vars'
 import {ResponseDto} from '~/dto/response.dto'
 import {platformTimezone} from '~/helpers/timezone.helper'
@@ -75,7 +75,7 @@ export class InvoiceTemplateVarsResponseDto extends ResponseDto {
         this.custcontact = vars.custcontact
         this.billprof = vars.billprof
         this.invoice = vars.invoice
-        Object.assign(this, getDerivedVariables(vars as unknown as Record<string, unknown>, platformTimezone()))
+        Object.assign(this, getExtraVariables(vars as unknown as Record<string, unknown>, platformTimezone()))
         this.aux = new InvoiceTemplateAuxVars()
         this['date_now()'] = 'date_now(format=\'%Y-%m-%d\')'
     }

@@ -15,7 +15,7 @@ export const TZ_PARAM = 'tz'
 export const TZ_OWNER = 'owner'
 
 /**
- * Zone of an item for `tz=owner`, a non-serialized property of a response DTO set by resources with owner
+ * Zone of an item for `tz=owner`, a non-serialised property of a response DTO set by resources with owner
  * support. The nearest one wins, so expanded objects use their own owner's zone.
  */
 export const OWNER_TIMEZONE = Symbol('ownerTimezone')
@@ -42,9 +42,9 @@ const platformZoneNames = [
 ]
 
 /**
- * IANA zone name as resolved by Temporal (case-normalized), undefined for anything else, also offsets
+ * IANA zone name as Temporal spells it (case-normalised), undefined for anything else, also offsets
  */
-export function canonicalTimezone(name: string): string | undefined {
+export function ianaTimezone(name: string): string | undefined {
     if (!/^[A-Za-z]/.test(name))
         return undefined
     try {
@@ -68,7 +68,7 @@ export function platformTimezone(): string {
 export function storedTimezone(name: string | null | undefined): string {
     if (name == null || platformZoneNames.includes(name.toLowerCase()))
         return platformTimezone()
-    const zone = canonicalTimezone(name)
+    const zone = ianaTimezone(name)
     if (zone)
         return zone
     log.warn(`invalid stored timezone '${name}', using the platform timezone`)
@@ -96,7 +96,7 @@ export function joinContractTimezone(qb: SelectQueryBuilder<ObjectLiteral>, cont
 }
 
 /**
- * Sets the owner zone of a response DTO for tz=owner (non-enumerable, never serialized); no-op without one
+ * Sets the owner zone of a response DTO for tz=owner (non-enumerable, never serialised); no-op without one
  */
 export function setOwnerTimezone(dto: object, zone: string | undefined): void {
     if (zone)
@@ -111,7 +111,7 @@ export function parseTimezoneParam(value: unknown): string | undefined {
         return undefined
     if (value === TZ_OWNER)
         return TZ_OWNER
-    const zone = typeof value == 'string' ? canonicalTimezone(value) : undefined
+    const zone = typeof value == 'string' ? ianaTimezone(value) : undefined
     if (zone)
         return zone
     const error = errorMessage('INVALID_TIMEZONE')
@@ -165,7 +165,7 @@ export function formatLocalTime(value: unknown): string | null {
  * Zone of the authenticated user: subscriber roles by their subscriber's chain, admins by their reseller
  * (billing.admins.reseller_id), admins without a reseller and unauthenticated requests the platform zone
  */
-export async function resolveUserTimezone(
+export async function getUserTimezone(
     user: AuthResponseDto | undefined,
     repo: Pick<TimezoneRepository, 'readSubscriberTimezone' | 'readResellerTimezone'> = new TimezoneRepository(),
 ): Promise<string> {
@@ -209,7 +209,7 @@ export class RequestTimezone {
     defaultZone(): Promise<string> {
         if (this.zone)
             return Promise.resolve(this.zone)
-        this.userZone ??= resolveUserTimezone(this.req.user as AuthResponseDto | undefined)
+        this.userZone ??= getUserTimezone(this.req.user as AuthResponseDto | undefined)
             .then(zone => this.resolvedUserZone = zone)
         return this.userZone
     }

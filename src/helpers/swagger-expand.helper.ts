@@ -104,8 +104,8 @@ function expandParameters(fields: string[]): ParameterObject[] {
             name: 'expand',
             in: 'query',
             required: false,
-            description: `Fields to resolve, comma separated: ${list}. Each is added as \`<field>_expand\`, a dot `
-                + `resolves the added item further (\`${fields[0]}.<field>\`), \`all\` resolves every field the user `
+            description: `Fields to expand, comma separated: ${list}. Each is added as \`<field>_expand\`, a dot `
+                + `expands the added item further (\`${fields[0]}.<field>\`), \`all\` expands every field the user `
                 + 'may read. See "Related resources" in Concepts.',
             schema: {type: 'string'},
         },

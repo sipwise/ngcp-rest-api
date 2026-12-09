@@ -713,8 +713,8 @@ describe('Subscriber', () => {
             })
 
             it.each([
-                ['a wildcard', 'create_timestamp=2001-02-03*', 'create_timestamp', 'DATE_TIME_WILDCARD'],
-                ['a wildcard in a range filter', 'modify_timestamp_ge=2001*', 'modify_timestamp_ge', 'DATE_TIME_WILDCARD'],
+                ['a wildcard', 'create_timestamp=2001-02-03*', 'create_timestamp', 'DATE_TIME_WILDCARD_NOT_SUPPORTED'],
+                ['a wildcard in a range filter', 'modify_timestamp_ge=2001*', 'modify_timestamp_ge', 'DATE_TIME_WILDCARD_NOT_SUPPORTED'],
                 ['an unparsable value', 'create_timestamp_le=2001-02-30', 'create_timestamp_le', 'INVALID_DATE_TIME'],
                 ['a time in the DST gap', 'tz=Europe/Vienna&create_timestamp_ge=2027-03-28 02:30', 'create_timestamp_ge', 'AMBIGUOUS_DATE_TIME'],
                 ['a time in the repeated DST hour', 'tz=Europe/Vienna&modify_timestamp_le=2026-10-25 02:30', 'modify_timestamp_le', 'AMBIGUOUS_DATE_TIME'],
@@ -842,7 +842,7 @@ describe('Subscriber', () => {
                 ['unknown customer', {customer_id: 999999999}, '/customer_id', 'SUBSCRIBER_CUSTOMER_INVALID'],
                 ['domain missing', {domain: undefined}, '/domain', 'SUBSCRIBER_DOMAIN_REQUIRED'],
                 ['domain of another reseller', {domain: undefined, domain_id: -1}, '/domain_id', 'SUBSCRIBER_DOMAIN_INVALID'],
-                ['existing username', {username: `sipadmin${suffix}`, domain}, '/username', 'SUBSCRIBER_EXISTS'],
+                ['existing username', {username: `sipadmin${suffix}`, domain}, '/username', 'SUBSCRIBER_ALREADY_EXISTS'],
                 ['primary number missing', {primary_number: undefined}, '/primary_number', 'SUBSCRIBER_PRIMARY_NUMBER_REQUIRED'],
                 ['number of another subscriber', {primary_number: wNumber('100')}, '/primary_number', 'SUBSCRIBER_NUMBER_IN_USE'],
                 ['alias equal to the primary', {alias_numbers: [wNumber('120')]}, '/alias_numbers/0', 'SUBSCRIBER_NUMBER_DUPLICATE'],
@@ -947,7 +947,7 @@ describe('Subscriber', () => {
             it('rejects a subscriberadmin of a SIP customer without the write privilege with 403', async () => {
                 const response = await send('post', '/api/subscribers', {username: `winvalid${suffix}`, password: 'x', primary_number: wNumber('120')}, subscriberLogin('sipadmin'))
                 expect(response.status).toEqual(HttpStatus.FORBIDDEN)
-                expect(response.body.errorCode).toEqual('SUBSCRIBER_READ_ONLY')
+                expect(response.body.errorCode).toEqual('READ_ONLY_RESOURCE')
             })
         })
 
@@ -990,11 +990,11 @@ describe('Subscriber', () => {
             })
 
             it.each([
-                ['a second pilot', {is_pbx_pilot: true, primary_number: wNumber('510')}, '/is_pbx_pilot', 'SUBSCRIBER_PBX_PILOT_EXISTS'],
+                ['a second pilot', {is_pbx_pilot: true, primary_number: wNumber('510')}, '/is_pbx_pilot', 'SUBSCRIBER_PBX_PILOT_ALREADY_EXISTS'],
                 ['a seat without extension', {}, '/pbx_extension', 'SUBSCRIBER_PBX_EXTENSION_REQUIRED'],
-                ['an existing extension', {pbx_extension: '101'}, '/pbx_extension', 'SUBSCRIBER_PBX_EXTENSION_EXISTS'],
-                ['an extension out of range', {pbx_extension: '300'}, '/pbx_extension', 'SUBSCRIBER_PBX_EXTENSION_RANGE'],
-                ['a primary number other than the derived', {pbx_extension: '103', primary_number: wNumber('510')}, '/primary_number', 'SUBSCRIBER_PRIMARY_NUMBER_DERIVED'],
+                ['an existing extension', {pbx_extension: '101'}, '/pbx_extension', 'SUBSCRIBER_PBX_EXTENSION_ALREADY_EXISTS'],
+                ['an extension out of range', {pbx_extension: '300'}, '/pbx_extension', 'SUBSCRIBER_PBX_EXTENSION_OUT_OF_RANGE'],
+                ['a primary number other than the PBX number', {pbx_extension: '103', primary_number: wNumber('510')}, '/primary_number', 'SUBSCRIBER_PBX_PRIMARY_NUMBER'],
                 ['hunt fields on a seat', {pbx_extension: '103', pbx_hunt_policy: 'serial'}, '/pbx_hunt_policy', 'SUBSCRIBER_PBX_FIELD_INVALID'],
                 ['an unknown group', {pbx_extension: '103', pbx_group_ids: [-1]}, '/pbx_group_ids/0', 'SUBSCRIBER_PBX_GROUP_INVALID'],
                 ['a group member that is a group', {pbx_extension: '201', is_pbx_group: true, pbx_groupmember_ids: [-2]}, '/pbx_groupmember_ids/0', 'SUBSCRIBER_PBX_MEMBER_INVALID'],
@@ -1304,7 +1304,7 @@ describe('Subscriber', () => {
             it('rejects a subscriberadmin of a SIP customer without the write privilege with 403', async () => {
                 const response = await del(subscribers.sipuser.id, subscriberLogin('sipadmin'))
                 expect(response.status).toEqual(HttpStatus.FORBIDDEN)
-                expect(response.body.errorCode).toEqual('SUBSCRIBER_READ_ONLY')
+                expect(response.body.errorCode).toEqual('READ_ONLY_RESOURCE')
             })
 
             it('returns 404 for a subscriber outside the scope', async () => {

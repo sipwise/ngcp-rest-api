@@ -2,7 +2,7 @@ import {readFileSync} from 'fs'
 import path from 'path'
 
 import {formatDate} from './invoice-format'
-import {getDerivedVariables, moneyFormat, timestamp2time} from './invoice-layout'
+import {getExtraVariables, moneyFormat, timestamp2time} from './invoice-layout'
 import {
     InvoiceTemplateRenderError,
     preprocessSvg,
@@ -154,10 +154,10 @@ describe('InvoiceTemplateRenderer', () => {
         })
     })
 
-    describe('derived variables', () => {
-        it('returns the derived values of the invoice variables', () => {
+    describe('extra variables', () => {
+        it('returns the extra values computed from the invoice variables', () => {
             const vars = toTemplateVars(getInvoiceTemplateVars(InvoiceTemplateCategory.Customer))
-            expect(getDerivedVariables(vars, platform)).toEqual({
+            expect(getExtraVariables(vars, platform)).toEqual({
                 fixfee: expect.stringMatching(/^\d+\.\d{2}$/),
                 zonefee: expect.stringMatching(/^\d+\.\d{2}$/),
                 netfee: '60.00',
