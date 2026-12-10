@@ -13,3 +13,7 @@ override_dh_auto_install:
 	$(YARN_BIN) install
 	$(YARN_BIN) test
 	$(YARN_BIN) build:prod
+
+# server.jsc is V8 bytecode, loadable only by the node build that compiled it
+override_dh_gencontrol:
+	dh_gencontrol -- -Vnodejs:Version="$$(dpkg-query -W -f='$${Version}' nodejs)"

@@ -12,7 +12,7 @@ Homepage: https://www.sipwise.com/
 Package: ngcp-rest-api
 Architecture: any
 Depends:
- nodejs (>= 18),
+ nodejs (= ${nodejs:Version}),
  ${misc:Depends},
  ${shlibs:Depends},
 Description: Javascript based REST API for NGCP
