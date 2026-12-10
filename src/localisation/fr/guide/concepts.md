@@ -725,7 +725,7 @@ Le fuseau horaire de l'utilisateur est celui du compte authentifié :
 - administrateur lié à un revendeur : contact du revendeur, sinon celui de la plateforme
 - autres administrateurs et requêtes sans authentification : celui de la plateforme
 
-Le fuseau horaire du propriétaire des clients et des factures est celui du contact du client, sinon du contact du revendeur, sinon celui de la plateforme. Le champ `timezone` des contacts et des abonnés accepte des noms IANA ou null.
+Le fuseau horaire du propriétaire des clients et des factures est celui du contact du client, sinon du contact du revendeur, sinon celui de la plateforme. Le champ `timezone` des contacts et des abonnés accepte des noms IANA ou null ; `GET /timezones` les liste.
 
 ```http
 GET /api/v2/customers/7                 "create_timestamp": "2026-11-06T11:31:33.000+01:00"   (system admin)

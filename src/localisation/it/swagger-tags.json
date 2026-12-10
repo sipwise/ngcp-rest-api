@@ -128,6 +128,10 @@
         "description": "[/time-sets] Set orari con i relativi eventi, che limitano quando si applicano i gruppi di peering e i livelli NCOS"
     },
     {
+        "name": "Timezone",
+        "description": "[/timezones] Nomi dei fusi orari noti alla piattaforma, per scegliere il fuso orario di contatti e subscriber"
+    },
+    {
         "name": "Userinfo",
         "description": "[/userinfo] Informazioni sull'utente corrente, ruolo e autorizzazioni"
     },

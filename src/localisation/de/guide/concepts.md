@@ -725,7 +725,7 @@ Die Zeitzone des Benutzers ist die Zeitzone des authentifizierten Accounts:
 - Administrator, der an einen Reseller gebunden ist: Reseller-Kontakt, sonst die der Plattform
 - andere Administratoren und Anfragen ohne Authentifizierung: die der Plattform
 
-Die Zeitzone des Eigentümers von Customers und Rechnungen ist die des Customer-Kontakts, sonst des Reseller-Kontakts, sonst die der Plattform. Das Feld `timezone` von Kontakten und Subscribern akzeptiert IANA-Namen oder null.
+Die Zeitzone des Eigentümers von Customers und Rechnungen ist die des Customer-Kontakts, sonst des Reseller-Kontakts, sonst die der Plattform. Das Feld `timezone` von Kontakten und Subscribern akzeptiert IANA-Namen oder null; `GET /timezones` listet sie auf.
 
 ```http
 GET /api/v2/customers/7                 "create_timestamp": "2026-11-06T11:31:33.000+01:00"   (system admin)

@@ -725,7 +725,7 @@ La zona horaria del usuario es la de la cuenta autenticada:
 - administrador vinculado a un revendedor: contacto del revendedor, si no la de la plataforma
 - otros administradores y solicitudes sin autenticación: la de la plataforma
 
-La zona horaria del propietario de clientes y facturas es la del contacto del cliente, si no la del contacto del revendedor, si no la de la plataforma. El campo `timezone` de contactos y suscriptores admite nombres IANA o null.
+La zona horaria del propietario de clientes y facturas es la del contacto del cliente, si no la del contacto del revendedor, si no la de la plataforma. El campo `timezone` de contactos y suscriptores admite nombres IANA o null; `GET /timezones` los lista.
 
 ```http
 GET /api/v2/customers/7                 "create_timestamp": "2026-11-06T11:31:33.000+01:00"   (system admin)

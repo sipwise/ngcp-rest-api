@@ -725,7 +725,7 @@ Il fuso orario dell'utente è quello dell'account autenticato:
 - amministratore associato a un reseller: contatto del reseller, altrimenti quello della piattaforma
 - altri amministratori e richieste senza autenticazione: quello della piattaforma
 
-Il fuso orario del proprietario di clienti e fatture è quello del contatto del cliente, altrimenti del contatto del reseller, altrimenti quello della piattaforma. Il campo `timezone` di contatti e subscriber accetta nomi IANA o null.
+Il fuso orario del proprietario di clienti e fatture è quello del contatto del cliente, altrimenti del contatto del reseller, altrimenti quello della piattaforma. Il campo `timezone` di contatti e subscriber accetta nomi IANA o null; `GET /timezones` li elenca.
 
 ```http
 GET /api/v2/customers/7                 "create_timestamp": "2026-11-06T11:31:33.000+01:00"   (system admin)

@@ -235,9 +235,13 @@ function addNestedFilterToQueryBuilder<T extends BaseEntity>(qb: SelectQueryBuil
 }
 
 export function addOrderByToQueryBuilder<T extends BaseEntity>(qb: SelectQueryBuilder<T>, _params: QueriesDictionary, searchLogic: SearchLogic): void {
-    if (searchLogic.orderBy != null) {
-        qb.addOrderBy(searchLogic.orderBy, searchLogic.orderByDirection)
-    }
+    if (searchLogic.orderBy == null)
+        return
+    // SearchLogic accepts `id` for every collection, views such as billing.v_timezones have none
+    const metadata = qb.expressionMap.mainAlias?.hasMetadata ? qb.expressionMap.mainAlias.metadata : undefined
+    if (searchLogic.orderBy == 'id' && metadata && !metadata.findColumnWithPropertyName('id'))
+        throw new InvalidParameterException([{parameter: 'order_by', code: 'isIn', message: 'order_by must be a sortable field'}])
+    qb.addOrderBy(searchLogic.orderBy, searchLogic.orderByDirection)
 }
 
 export function addPaginationToQueryBuilder<T extends BaseEntity>(qb: SelectQueryBuilder<T>, searchLogic: SearchLogic): void {

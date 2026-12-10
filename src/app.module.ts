@@ -86,6 +86,7 @@ import {InvoiceTemplateModule} from './api/templates/invoices/invoice.module'
 import {TemplateModule} from './api/templates/template.module'
 import {TimeSetEventModule} from './api/time-sets/events/event.module'
 import {TimeSetModule} from './api/time-sets/time-set.module'
+import {TimezoneModule} from './api/timezones/timezone.module'
 import {VoicemailModule} from './api/voicemails/voicemail.module'
 import {AppService} from './app.service'
 import {AuthModule} from './auth/auth.module'
@@ -204,6 +205,7 @@ let modulesImport: Array<Type<unknown> | DynamicModule | Promise<DynamicModule> 
     TemplateModule,
     TimeSetEventModule,
     TimeSetModule,
+    TimezoneModule,
     VoicemailModule,
     LicenseModule,
     AuthPasswordModule,

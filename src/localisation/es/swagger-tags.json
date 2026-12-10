@@ -128,6 +128,10 @@
         "description": "[/time-sets] Conjuntos horarios con sus eventos, que limitan cuándo se aplican los grupos de peering y los niveles NCOS"
     },
     {
+        "name": "Timezone",
+        "description": "[/timezones] Nombres de zonas horarias que conoce la plataforma, para elegir la zona horaria de contactos y suscriptores"
+    },
+    {
         "name": "Userinfo",
         "description": "[/userinfo] Información sobre el usuario actual, su rol y sus permisos"
     },

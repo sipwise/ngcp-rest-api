@@ -24,6 +24,7 @@ const NOUNS: Record<string, Noun> = {
     'preferences-meta': {singular: 'preference', plural: 'preferences'},
     'systemcontacts': {singular: 'system contact', plural: 'system contacts'},
     'templates/invoices': {singular: 'invoice template', plural: 'invoice templates'},
+    'timezones': {singular: 'time zone', plural: 'time zones'},
 }
 
 // summaries of the CrudController methods; `{plural}` and `{one}` (with its article) take the resource noun

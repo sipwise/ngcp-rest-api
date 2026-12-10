@@ -128,6 +128,10 @@
         "description": "[/time-sets] Zeitsets mit ihren Ereignissen, die festlegen, wann Peering-Gruppen und NCOS-Stufen gelten"
     },
     {
+        "name": "Timezone",
+        "description": "[/timezones] Zeitzonennamen, die die Plattform kennt, zur Auswahl der Zeitzone von Kontakten und Subscribern"
+    },
+    {
         "name": "Userinfo",
         "description": "[/userinfo] Informationen über den aktuellen Benutzer, seine Rolle und Berechtigungen"
     },

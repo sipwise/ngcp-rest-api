@@ -128,6 +128,10 @@
         "description": "[/time-sets] Plages horaires avec leurs événements, qui limitent la période d'application des groupes de peering et des niveaux NCOS"
     },
     {
+        "name": "Timezone",
+        "description": "[/timezones] Noms de fuseaux horaires connus de la plateforme, pour choisir le fuseau horaire des contacts et des abonnés"
+    },
+    {
         "name": "Userinfo",
         "description": "[/userinfo] Informations sur l'utilisateur actuel, son rôle et ses permissions"
     },

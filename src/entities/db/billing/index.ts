@@ -38,3 +38,4 @@ export {ContractBillingProfileNetworkSchedule} from './contract-billing-profile-
 export {VContractTimezone} from './v-contract-timezone.mariadb.entity'
 export {VResellerTimezone} from './v-reseller-timezone.mariadb.entity'
 export {VSubscriberTimezone} from './v-subscriber-timezone.mariadb.entity'
+export {VTimezone} from './v-timezone.mariadb.entity'

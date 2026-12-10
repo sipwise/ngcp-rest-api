@@ -128,6 +128,10 @@
         "description": "[/time-sets] Time sets with their events, restricting when peering groups and NCOS levels apply"
     },
     {
+        "name": "Timezone",
+        "description": "[/timezones] Time zone names the platform knows, to choose the time zone of contacts and subscribers"
+    },
+    {
         "name": "Userinfo",
         "description": "[/userinfo] Info about the current user, role, permissions"
     },
