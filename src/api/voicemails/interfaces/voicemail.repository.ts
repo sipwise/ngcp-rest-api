@@ -11,7 +11,9 @@ export interface VoicemailRepository {
 
     update(updates: Dictionary<internal.Voicemail>, sr: ServiceRequest): Promise<number[]>
 
-    readMaxMsgnumByDir(mailboxuser: string, dir: string, sr: ServiceRequest): Promise<number>
+    readMaxMsgnumAndCountByDir(mailboxuser: string, dir: string, sr: ServiceRequest): Promise<{maxMsgnum: number, count: number}>
+
+    lockMailboxesWrite(mailboxusers: string[], sr: ServiceRequest): Promise<void>
 
     renumberDir(mailboxuser: string, dir: string, sr: ServiceRequest): Promise<void>
 }
