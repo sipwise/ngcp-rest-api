@@ -16,6 +16,7 @@ import {RedisConfig} from './redis.config.schema'
 import {SecurityConfig} from './security.config.schema'
 import {SipConfig} from './sip.config.schema'
 import {SSLConfig} from './ssl.config.schema'
+import {VoicemailConfig} from './voicemail.config.schema'
 
 export class AppConfig {
     @ValidateNested()
@@ -79,6 +80,11 @@ export class AppConfig {
     @ValidateNested()
     @Type(() => PerformanceConfig)
         performance?: PerformanceConfig
+
+    @IsOptional()
+    @ValidateNested()
+    @Type(() => VoicemailConfig)
+        voicemail?: VoicemailConfig
 
     @IsNumber()
     @IsOptional()

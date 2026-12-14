@@ -14,6 +14,7 @@ import {VoicemailModule} from './voicemail.module'
 import {VoicemailService} from './voicemail.service'
 
 import {AppModule} from '~/app.module'
+import {AppService} from '~/app.service'
 import {AuthResponseDto} from '~/auth/dto/auth-response.dto'
 import {internal} from '~/entities'
 import {voicemailSpoolDir} from '~/enums/supported-voicemail-folders.enum'
@@ -211,7 +212,9 @@ describe('VoicemailsService', () => {
 
         it('writes full path when the folder is changed', async () => {
             jest.spyOn(voicemailMockRepo, 'readWhereInIds').mockResolvedValue([voicemail(1, `${basePath}/INBOX`)])
+            const lockSpy = jest.spyOn(voicemailMockRepo, 'lockMailboxesWrite')
             await committed(() => service.update(folderUpdate(1, 'Old'), sr))
+            expect(lockSpy).toHaveBeenCalledWith([uuid], sr)
             expect(updateSpy.mock.calls[0][0]['1'].dir).toEqual(`${basePath}/Old`)
             expect(updateSpy.mock.calls[0][0]['1'].msgnum).toEqual(0)
             expect(renumberSpy).toHaveBeenCalledWith(uuid, `${basePath}/INBOX`, sr)
@@ -260,9 +263,9 @@ describe('VoicemailsService', () => {
 
         it('appends after the highest msgnum of the destination folder', async () => {
             jest.spyOn(voicemailMockRepo, 'readWhereInIds').mockResolvedValue([voicemail(1, `${basePath}/INBOX`)])
-            const maxSpy = jest.spyOn(voicemailMockRepo, 'readMaxMsgnumByDir').mockResolvedValue(4)
+            const folderSpy = jest.spyOn(voicemailMockRepo, 'readMaxMsgnumAndCountByDir').mockResolvedValue({maxMsgnum: 4, count: 5})
             await committed(() => service.update(folderUpdate(1, 'Work'), sr))
-            expect(maxSpy).toHaveBeenCalledWith(uuid, `${basePath}/Work`, sr)
+            expect(folderSpy).toHaveBeenCalledWith(uuid, `${basePath}/Work`, sr)
             expect(updateSpy.mock.calls[0][0]['1'].msgnum).toEqual(5)
         })
 
@@ -270,11 +273,11 @@ describe('VoicemailsService', () => {
             jest.spyOn(voicemailMockRepo, 'readWhereInIds').mockResolvedValue([
                 voicemail(1, `${basePath}/INBOX`), voicemail(2, `${basePath}/INBOX`),
             ])
-            const maxSpy = jest.spyOn(voicemailMockRepo, 'readMaxMsgnumByDir').mockResolvedValue(4)
+            const folderSpy = jest.spyOn(voicemailMockRepo, 'readMaxMsgnumAndCountByDir').mockResolvedValue({maxMsgnum: 4, count: 5})
             const updates = folderUpdate(1, 'Work')
             updates['2'] = internal.Voicemail.create({id: 2, dir: 'Work'} as internal.Voicemail)
             await committed(() => service.update(updates, sr))
-            expect(maxSpy).toHaveBeenCalledTimes(1)
+            expect(folderSpy).toHaveBeenCalledTimes(1)
             expect(updateSpy.mock.calls[0][0]['1'].msgnum).toEqual(5)
             expect(updateSpy.mock.calls[0][0]['2'].msgnum).toEqual(6)
             expect(renumberSpy).toHaveBeenCalledTimes(1)
@@ -283,12 +286,114 @@ describe('VoicemailsService', () => {
 
         it('updates without folder handling when no dir is given', async () => {
             jest.spyOn(voicemailMockRepo, 'readWhereInIds').mockResolvedValue([voicemail(1, `${basePath}/INBOX`)])
-            const maxSpy = jest.spyOn(voicemailMockRepo, 'readMaxMsgnumByDir')
+            const folderSpy = jest.spyOn(voicemailMockRepo, 'readMaxMsgnumAndCountByDir')
             const updates = new Dictionary<internal.Voicemail>('1', internal.Voicemail.create({id: 1} as internal.Voicemail))
             await expect(committed(() => service.update(updates, sr))).resolves.toEqual([1])
-            expect(maxSpy).not.toHaveBeenCalled()
+            expect(folderSpy).not.toHaveBeenCalled()
             expect(renumberSpy).not.toHaveBeenCalled()
             expect(notifySpy).not.toHaveBeenCalled()
+        })
+
+        describe('with a folder limit (voicemail.maxmsg)', () => {
+            const savedVoicemail = AppService.config.voicemail
+            let folderSpy: jest.SpyInstance
+
+            const failure = async (fn: () => Promise<unknown>): Promise<ApiErrorException> => {
+                const err = await committed(fn).catch((e: unknown) => e)
+                expect(err).toBeInstanceOf(ApiErrorException)
+                return err as ApiErrorException
+            }
+
+            beforeEach(() => {
+                AppService.config.voicemail = {maxmsg: 3}
+                folderSpy = jest.spyOn(voicemailMockRepo, 'readMaxMsgnumAndCountByDir').mockResolvedValue({maxMsgnum: 1, count: 2})
+            })
+
+            afterEach(() => {
+                AppService.config.voicemail = savedVoicemail
+            })
+
+            it('moves into a folder with room left', async () => {
+                jest.spyOn(voicemailMockRepo, 'readWhereInIds').mockResolvedValue([voicemail(1, `${basePath}/INBOX`)])
+                await committed(() => service.update(folderUpdate(1, 'Old'), sr))
+                expect(folderSpy).toHaveBeenCalledWith(uuid, `${basePath}/Old`, sr)
+                expect(updateSpy.mock.calls[0][0]['1'].dir).toEqual(`${basePath}/Old`)
+                expect(updateSpy.mock.calls[0][0]['1'].msgnum).toEqual(2)
+            })
+
+            it('counts the messages, not the msgnums, of a folder with gaps', async () => {
+                jest.spyOn(voicemailMockRepo, 'readWhereInIds').mockResolvedValue([voicemail(1, `${basePath}/INBOX`)])
+                folderSpy.mockResolvedValue({maxMsgnum: 9000, count: 2})
+                await committed(() => service.update(folderUpdate(1, 'Old'), sr))
+                expect(updateSpy.mock.calls[0][0]['1'].msgnum).toEqual(9001)
+            })
+
+            it('throws 422 and updates nothing when the folder is full', async () => {
+                jest.spyOn(voicemailMockRepo, 'readWhereInIds').mockResolvedValue([voicemail(1, `${basePath}/INBOX`)])
+                folderSpy.mockResolvedValue({maxMsgnum: 2, count: 3})
+                const err = await failure(() => service.update(folderUpdate(1, 'Old'), sr))
+                expect(err.getStatus()).toEqual(422)
+                expect(err.errorList).toHaveLength(1)
+                expect(err.errorList[0].code).toEqual('VOICEMAIL_FOLDER_FULL')
+                expect(err.errorList[0].message).toContain('\'Old\'')
+                expect(err.errorList[0].message).toContain('already holds 3 messages and the maximum allowed is 3')
+                expect(updateSpy).not.toHaveBeenCalled()
+                expect(renumberSpy).not.toHaveBeenCalled()
+                expect(notifySpy).not.toHaveBeenCalled()
+            })
+
+            it('counts the messages moved before into the same folder', async () => {
+                jest.spyOn(voicemailMockRepo, 'readWhereInIds').mockResolvedValue([
+                    voicemail(1, `${basePath}/INBOX`), voicemail(2, `${basePath}/INBOX`),
+                ])
+                const updates = folderUpdate(1, 'Old')
+                updates['2'] = internal.Voicemail.create({id: 2, dir: 'Old'} as internal.Voicemail)
+                const err = await failure(() => service.update(updates, sr))
+                expect(folderSpy).toHaveBeenCalledTimes(1)
+                expect(err.errorList).toHaveLength(1)
+                expect(err.errorList[0].code).toEqual('VOICEMAIL_FOLDER_FULL')
+                expect(err.errorList[0].message).toContain('already holds 3 messages')
+                expect(updateSpy).not.toHaveBeenCalled()
+            })
+
+            it('counts every destination folder on its own', async () => {
+                jest.spyOn(voicemailMockRepo, 'readWhereInIds').mockResolvedValue([
+                    voicemail(1, `${basePath}/INBOX`), voicemail(2, `${basePath}/INBOX`),
+                ])
+                const updates = folderUpdate(1, 'Old')
+                updates['2'] = internal.Voicemail.create({id: 2, dir: 'Work'} as internal.Voicemail)
+                await committed(() => service.update(updates, sr))
+                expect(folderSpy).toHaveBeenCalledTimes(2)
+                expect(folderSpy).toHaveBeenCalledWith(uuid, `${basePath}/Old`, sr)
+                expect(folderSpy).toHaveBeenCalledWith(uuid, `${basePath}/Work`, sr)
+                expect(updateSpy).toHaveBeenCalledTimes(1)
+            })
+
+            it('rejects every move when the voicebox is greetings-only', async () => {
+                AppService.config.voicemail = {maxmsg: 0}
+                folderSpy.mockResolvedValue({maxMsgnum: -1, count: 0})
+                jest.spyOn(voicemailMockRepo, 'readWhereInIds').mockResolvedValue([voicemail(1, `${basePath}/INBOX`)])
+                const err = await failure(() => service.update(folderUpdate(1, 'Old'), sr))
+                expect(err.errorList[0].code).toEqual('VOICEMAIL_FOLDER_GREETINGS_ONLY')
+                expect(err.errorList[0].message).toContain('greetings-only')
+                expect(updateSpy).not.toHaveBeenCalled()
+            })
+
+            it('does not check a folder that is unchanged', async () => {
+                folderSpy.mockResolvedValue({maxMsgnum: 2, count: 3})
+                jest.spyOn(voicemailMockRepo, 'readWhereInIds').mockResolvedValue([voicemail(1, `${basePath}/Old`)])
+                await expect(committed(() => service.update(folderUpdate(1, 'Old'), sr))).resolves.toEqual([1])
+                expect(folderSpy).not.toHaveBeenCalled()
+            })
+
+            it('moves into any folder when no limit is configured', async () => {
+                AppService.config.voicemail = undefined
+                folderSpy.mockResolvedValue({maxMsgnum: 99, count: 99})
+                jest.spyOn(voicemailMockRepo, 'readWhereInIds').mockResolvedValue([voicemail(1, `${basePath}/INBOX`)])
+                await committed(() => service.update(folderUpdate(1, 'Old'), sr))
+                expect(updateSpy.mock.calls[0][0]['1'].dir).toEqual(`${basePath}/Old`)
+                expect(updateSpy.mock.calls[0][0]['1'].msgnum).toEqual(100)
+            })
         })
     })
 

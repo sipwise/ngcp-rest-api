@@ -483,6 +483,22 @@ describe('Voicemail', () => {
                 expect(response.status).toEqual(422)
                 expect(await readDir(oldId)).toEqual(`${basePath}/Old`)
             })
+
+            it('PUT into a full folder fails with 422 and moves nothing', async () => {
+                const savedVoicemail = AppService.config.voicemail
+                AppService.config.voicemail = {maxmsg: 1}
+                const response = await request(app.getHttpServer())
+                    .put(`/api/voicemails/${inboxId}`)
+                    .set(...authHeader)
+                    .set('Accept', 'application/json')
+                    .set('Content-Type', 'application/json')
+                    .send({folder: 'Old'})
+                AppService.config.voicemail = savedVoicemail
+                expect(response.status).toEqual(422)
+                expect(response.body.errors[0].code).toEqual('VOICEMAIL_FOLDER_FULL')
+                expect(response.body.errors[0].pointer).toEqual('/folder')
+                expect(await readDir(inboxId)).toEqual(`${basePath}/INBOX`)
+            })
         })
 
         describe('reseller scope', () => {

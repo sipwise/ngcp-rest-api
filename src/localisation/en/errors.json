@@ -287,6 +287,12 @@
   "VOICEMAIL_FOLDER_INVALID": {
     "message": "Invalid voicemail folder '{dir}'"
   },
+  "VOICEMAIL_FOLDER_FULL": {
+    "message": "Cannot move voicemail to folder '{dir}': the folder already holds {count} messages and the maximum allowed is {maxmsg}"
+  },
+  "VOICEMAIL_FOLDER_GREETINGS_ONLY": {
+    "message": "Cannot move voicemail to folder '{dir}': the voicebox is configured as greetings-only (maximum 0 messages per folder)"
+  },
   "EMAIL_TEMPLATE_NOT_FOUND": {
     "message": "Email template not found"
   },

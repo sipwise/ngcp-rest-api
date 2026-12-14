@@ -6,12 +6,14 @@ import {I18nService} from 'nestjs-i18n'
 
 import {VoicemailMariadbRepository} from './repositories/voicemail.mariadb.repository'
 
+import {AppService} from '~/app.service'
 import {internal} from '~/entities'
 import {supportedVoicemailFolders, voicemailSpoolDir} from '~/enums/supported-voicemail-folders.enum'
 import {Dictionary} from '~/helpers/dictionary.helper'
 import {ApiErrors, itemPointer, throwMissingIds} from '~/helpers/errors.helper'
 import {runOnTransactionCommit} from '~/helpers/post-commit-queue.helper'
 import {CrudService} from '~/interfaces/crud-service.interface'
+import {ErrorMessage} from '~/interfaces/error-message.interface'
 import {ServiceRequest} from '~/interfaces/service-request.interface'
 import {LoggerService} from '~/logger/logger.service'
 
@@ -105,10 +107,12 @@ export class VoicemailService implements CrudService<internal.Voicemail> {
         const ids = Object.keys(updates).map(id => parseInt(id))
         const voicemails: Array<internal.Voicemail> = await this.voicemailRepo.readWhereInIds(ids, sr)
         throwMissingIds(sr, ids, voicemails.map(voicemail => voicemail.id), this.i18n.t('errors.ENTRY_NOT_FOUND'))
+        await this.voicemailRepo.lockMailboxesWrite(voicemails.map(voicemail => voicemail.mailboxuser), sr)
         const notifies: Array<[number, string]> = []
         const originFolders = new Map<string, VoicemailFolder>()
-        const nextMsgnums = new Map<string, number>()
-        const invalidDirs = new ApiErrors()
+        const targetFolders = new Map<string, {nextMsgnum: number, count: number}>()
+        const maxmsg = AppService.config.voicemail?.maxmsg
+        const dirErrors = new ApiErrors()
 
         for (const voicemail of voicemails) {
             const id = voicemail.id
@@ -124,7 +128,7 @@ export class VoicemailService implements CrudService<internal.Voicemail> {
                 })
 
                 if (!validDir) {
-                    invalidDirs.add(this.i18n.t('errors.VOICEMAIL_FOLDER_INVALID', {args: {dir: update.dir}}), itemPointer(sr, id, update, 'dir'))
+                    dirErrors.add(this.i18n.t('errors.VOICEMAIL_FOLDER_INVALID', {args: {dir: update.dir}}), itemPointer(sr, id, update, 'dir'))
                     continue
                 }
 
@@ -137,13 +141,27 @@ export class VoicemailService implements CrudService<internal.Voicemail> {
                 if (validDir.toLowerCase() == 'inbox')
                     action_type = 'x'
 
-                // the moved message becomes the last one of the destination folder
                 const targetKey = this.folderKey(voicemail.mailboxuser, targetDir)
-                let msgnum = nextMsgnums.get(targetKey)
-                if (msgnum == undefined)
-                    msgnum = await this.voicemailRepo.readMaxMsgnumByDir(voicemail.mailboxuser, targetDir, sr) + 1
-                update.msgnum = msgnum
-                nextMsgnums.set(targetKey, msgnum + 1)
+
+                let target = targetFolders.get(targetKey)
+                if (target == undefined) {
+                    const {maxMsgnum, count} = await this.voicemailRepo.readMaxMsgnumAndCountByDir(voicemail.mailboxuser, targetDir, sr)
+                    target = {nextMsgnum: maxMsgnum + 1, count: count}
+                    targetFolders.set(targetKey, target)
+                }
+
+                if (maxmsg != undefined && target.count >= maxmsg) {
+                    const error: ErrorMessage = maxmsg == 0
+                        ? this.i18n.t('errors.VOICEMAIL_FOLDER_GREETINGS_ONLY', {args: {dir: validDir}})
+                        : this.i18n.t('errors.VOICEMAIL_FOLDER_FULL', {args: {dir: validDir, count: target.count, maxmsg}})
+                    dirErrors.add(error, itemPointer(sr, id, update, 'dir'))
+                    continue
+                }
+
+                // the moved message becomes the last one of the destination folder
+                update.msgnum = target.nextMsgnum
+                target.nextMsgnum++
+                target.count++
 
                 // the origin folder has to be renumbered to close the hole left behind
                 originFolders.set(this.folderKey(voicemail.mailboxuser, voicemail.dir), {
@@ -154,7 +172,7 @@ export class VoicemailService implements CrudService<internal.Voicemail> {
             }
         }
 
-        invalidDirs.throwIfAny()
+        dirErrors.throwIfAny()
 
         for (const id of ids) {
             const dir = updates[id].dir
