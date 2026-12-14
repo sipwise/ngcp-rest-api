@@ -339,6 +339,19 @@ describe('', () => {
                 expect(response.status).toEqual(422)
                 expect(await readDir(oldId)).toEqual(`${basePath}/Old`)
             })
+
+            it('PUT into a full folder fails with 422 and moves nothing', async () => {
+                const savedVoicemail = AppService.config.voicemail
+                AppService.config.voicemail = {maxmsg: 1}
+                const response = await request(app.getHttpServer())
+                    .put(`/voicemails/${inboxId}`)
+                    .set(...authHeader)
+                    .send({folder: 'Old'})
+                AppService.config.voicemail = savedVoicemail
+                expect(response.status).toEqual(422)
+                expect(response.body.message).toContain('already holds')
+                expect(await readDir(inboxId)).toEqual(`${basePath}/INBOX`)
+            })
         })
     })
 })

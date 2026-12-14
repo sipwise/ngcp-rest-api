@@ -78,15 +78,32 @@ export class VoicemailMariadbRepository extends MariaDbRepository implements Voi
         return ids
     }
 
-    async readMaxMsgnumByDir(mailboxuser: string, dir: string, _sr: ServiceRequest): Promise<number> {
+    async readMaxMsgnumAndCountByDir(mailboxuser: string, dir: string, _sr: ServiceRequest): Promise<{maxMsgnum: number, count: number}> {
         const qb = db.kamailio.VoicemailSpool.createQueryBuilder('voicemail')
         qb.select('MAX(voicemail.msgnum)', 'max')
+        qb.addSelect('COUNT(*)', 'count')
         qb.where('voicemail.mailboxuser = :mailboxuser', {mailboxuser: mailboxuser})
         qb.andWhere('voicemail.dir = :dir', {dir: dir})
+        // greetings live in the same table with msgnum -1
+        qb.andWhere('voicemail.msgnum >= 0')
+        qb.setFindOptions({lock: {mode: 'pessimistic_write'}})
         const result = await qb.getRawOne()
-        if (result == undefined || result.max == undefined)
-            return -1
-        return +result.max
+        return {
+            maxMsgnum: result?.max == undefined ? -1 : +result.max,
+            count: +(result?.count ?? 0),
+        }
+    }
+
+    async lockMailboxesWrite(mailboxusers: string[], _sr: ServiceRequest): Promise<void> {
+        const unique = [...new Set(mailboxusers)].sort()
+        if (!unique.length)
+            return
+        const qb = db.kamailio.VoicemailUser.createQueryBuilder('mailbox')
+        qb.select('mailbox.uniqueid')
+        qb.where('mailbox.customer_id IN (:...mailboxusers)', {mailboxusers: unique})
+        qb.orderBy('mailbox.customer_id')
+        qb.setFindOptions({lock: {mode: 'pessimistic_write'}})
+        await qb.getMany()
     }
 
     async renumberDir(mailboxuser: string, dir: string, sr: ServiceRequest): Promise<void> {

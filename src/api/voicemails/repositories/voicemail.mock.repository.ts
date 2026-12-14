@@ -35,8 +35,12 @@ export class VoicemailMockRepository implements VoicemailRepository {
         return Promise.resolve(ids.length)
     }
 
-    readMaxMsgnumByDir(_mailboxuser: string, _dir: string, _sr: ServiceRequest): Promise<number> {
-        return Promise.resolve(-1)
+    readMaxMsgnumAndCountByDir(_mailboxuser: string, _dir: string, _sr: ServiceRequest): Promise<{maxMsgnum: number, count: number}> {
+        return Promise.resolve({maxMsgnum: -1, count: 0})
+    }
+
+    lockMailboxesWrite(_mailboxusers: string[], _sr: ServiceRequest): Promise<void> {
+        return Promise.resolve()
     }
 
     renumberDir(_mailboxuser: string, _dir: string, _sr: ServiceRequest): Promise<void> {
