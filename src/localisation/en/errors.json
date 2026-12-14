@@ -258,5 +258,13 @@
   "PEERING_CONTRACT_INVALID": {
     "message": "contract_id must be a sippeering or pstnpeering contract",
     "code": 10084
+  },
+  "VOICEMAIL_FOLDER_FULL": {
+    "message": "Cannot move voicemail to folder '{dir}': the folder already holds {count} messages and the maximum allowed is {maxmsg}",
+    "code": 10085
+  },
+  "VOICEMAIL_FOLDER_GREETINGS_ONLY": {
+    "message": "Cannot move voicemail to folder '{dir}': the voicebox is configured as greetings-only (maximum 0 messages per folder)",
+    "code": 10086
   }
 }

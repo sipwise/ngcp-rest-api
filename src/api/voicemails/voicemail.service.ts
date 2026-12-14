@@ -6,6 +6,7 @@ import {I18nService} from 'nestjs-i18n'
 
 import {VoicemailMariadbRepository} from './repositories/voicemail.mariadb.repository'
 
+import {AppService} from '~/app.service'
 import {internal} from '~/entities'
 import {supportedVoicemailFolders, voicemailSpoolDir} from '~/enums/supported-voicemail-folders.enum'
 import {Dictionary} from '~/helpers/dictionary.helper'
@@ -105,10 +106,12 @@ export class VoicemailService implements CrudService<internal.Voicemail> {
         const ids = Object.keys(updates).map(id => parseInt(id))
         if (await this.voicemailRepo.readCountOfIds(ids, sr) != ids.length)
             throw new UnprocessableEntityException()
+        const voicemails: Array<internal.Voicemail> = await this.voicemailRepo.readWhereInIds(ids, sr)
+        await this.voicemailRepo.lockMailboxesWrite(voicemails.map(voicemail => voicemail.mailboxuser), sr)
         const notifies: Array<[number, string]> = []
         const originFolders = new Map<string, VoicemailFolder>()
-        const nextMsgnums = new Map<string, number>()
-        const voicemails: Array<internal.Voicemail> = await this.voicemailRepo.readWhereInIds(ids, sr)
+        const targetFolders = new Map<string, {nextMsgnum: number, count: number}>()
+        const maxmsg = AppService.config.voicemail?.maxmsg
 
         for (const voicemail of voicemails) {
             const id = voicemail.id
@@ -135,13 +138,26 @@ export class VoicemailService implements CrudService<internal.Voicemail> {
                 if (validDir.toLowerCase() == 'inbox')
                     action_type = 'x'
 
-                // the moved message becomes the last one of the destination folder
                 const targetKey = this.folderKey(voicemail.mailboxuser, targetDir)
-                let msgnum = nextMsgnums.get(targetKey)
-                if (msgnum == undefined)
-                    msgnum = await this.voicemailRepo.readMaxMsgnumByDir(voicemail.mailboxuser, targetDir, sr) + 1
-                update.msgnum = msgnum
-                nextMsgnums.set(targetKey, msgnum + 1)
+
+                let target = targetFolders.get(targetKey)
+                if (target == undefined) {
+                    const {maxMsgnum, count} = await this.voicemailRepo.readMaxMsgnumAndCountByDir(voicemail.mailboxuser, targetDir, sr)
+                    target = {nextMsgnum: maxMsgnum + 1, count: count}
+                    targetFolders.set(targetKey, target)
+                }
+
+                if (maxmsg != undefined && target.count >= maxmsg) {
+                    const message: string = maxmsg == 0
+                        ? this.i18n.t('errors.VOICEMAIL_FOLDER_GREETINGS_ONLY.message', {args: {dir: validDir}})
+                        : this.i18n.t('errors.VOICEMAIL_FOLDER_FULL.message', {args: {dir: validDir, count: target.count, maxmsg}})
+                    throw new UnprocessableEntityException(message)
+                }
+
+                // the moved message becomes the last one of the destination folder
+                update.msgnum = target.nextMsgnum
+                target.nextMsgnum++
+                target.count++
 
                 // the origin folder has to be renumbered to close the hole left behind
                 originFolders.set(this.folderKey(voicemail.mailboxuser, voicemail.dir), {
