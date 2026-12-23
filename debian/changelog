@@ -1,3 +1,10 @@
+ngcp-rest-api (26.0.1.23+0~mr26.0.1.23) unstable; urgency=medium
+
+  [ Marco Capetta ]
+  * [5a8faf7] MT#67011 voicemails: enforce maxmsg on folder move
+
+ -- Sipwise Jenkins Builder <jenkins@sipwise.com>  Wed, 23 Dec 2026 10:41:31 +0100
+
 ngcp-rest-api (26.0.1.22+0~mr26.0.1.22) unstable; urgency=medium
 
   [ Kirill Solomko ]
